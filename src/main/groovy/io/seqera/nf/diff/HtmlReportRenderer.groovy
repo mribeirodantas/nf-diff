@@ -2269,7 +2269,7 @@ td.mono,th.mono,td.val{font-size:13px;font-family:var(--mono)}
    changed words get a stronger tint. Both layouts are rendered; the page's
    switch (html[data-diff]) shows one. */
 .dv{margin:6px 0 12px}
-.code{background:var(--bg2);border:1px solid var(--line);border-radius:6px;overflow:hidden;font:12.5px/1.6 var(--mono);padding:4px 0}
+.code{background:var(--panel);border:1px solid var(--line);border-radius:6px;overflow:hidden;font:12px/20px var(--mono);padding:0}
 .dv-split{display:none}
 html[data-diff="split"] .dv-inline{display:none}
 html[data-diff="split"] .dv-split{display:block}
@@ -2279,10 +2279,10 @@ html[data-diff="split"] .dv-split{display:block}
 .sp-in{min-width:max-content}
 .sp .cl .lt{white-space:pre;overflow-wrap:normal}
 .cl .lt:empty::before{content:"\200b"}
-.sr-head{font:600 12px var(--sans);color:var(--muted);border-bottom:1px solid var(--line);margin-top:-4px;margin-bottom:4px}
+.sr-head{font:600 12px var(--sans);color:var(--muted);border-bottom:1px solid var(--line);background:var(--bg2)}
 .sr-head>div{padding:6px 12px;display:flex;align-items:center;gap:6px}
 .sr-head>div:first-child{border-right:1px solid var(--line)}
-.cl{display:grid;grid-template-columns:2.4em minmax(0,1fr);padding:1px 12px 1px 0}
+.cl{display:grid;grid-template-columns:2.4em minmax(0,1fr);padding:0 12px 0 0;line-height:20px}
 .cl .gutter{text-align:center;color:var(--muted);user-select:none}
 .cl .lt{white-space:pre-wrap;overflow-wrap:anywhere;min-width:0}
 .cl.del{background:var(--a2);color:var(--a-ink)}
@@ -2292,7 +2292,8 @@ html[data-diff="split"] .dv-split{display:block}
 .cl.ins mark{background:var(--b3);color:inherit;padding:0;border-radius:2px}
 .cl.eq{color:var(--muted)}
 .cl.empty{background:repeating-linear-gradient(135deg,transparent 0 6px,var(--line) 6px 7px)}
-.hunk-sep{height:1px;background:var(--line);margin:4px 0}
+.hunk-sep{height:20px;line-height:20px;background:var(--bg2);color:var(--muted);border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding-left:.8em;font-size:11px;user-select:none}
+.hunk-sep::before{content:"⋯"}
 .diff-empty{color:var(--muted);font-size:13px;padding:12px}
 .log-file{margin:12px 0 4px;font-size:13px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 /* performance dumbbell */
