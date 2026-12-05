@@ -184,7 +184,7 @@ class HtmlReportRenderer {
         details << fact('Tasks', "<strong>${run.tasks.size()}</strong>${side == 'b' ? countDelta(other.tasks.size(), run.tasks.size()) : ''}".toString())
         details << fact('Processes', "<strong>${procs}</strong>${side == 'b' ? countDelta(otherProcs, procs) : ''}".toString())
         if( anyFailed ) {
-            final note = failedTasks > 0 && isSucceeded(status) ? '<span class="mu fact-note">run still succeeded</span>' : ''
+            final note = failedTasks > 0 && isSucceeded(status) ? '<span class="mu fact-note">(run still succeeded)</span>' : ''
             details << fact('Failed tasks', failedTasks > 0 ? "<span class=\"pill status-err\">${failedTasks}</span>${note}".toString() : '0')
         }
         String wall = "<span class=\"mono\">${Format.duration(run.durationMillis)}</span>"
