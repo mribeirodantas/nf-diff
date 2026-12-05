@@ -55,6 +55,7 @@ class HtmlReportRenderer {
                 'document.documentElement.setAttribute("data-theme",t);' +
                 'if(localStorage.getItem("nf-diff-cvd")==="on")' +
                 'document.documentElement.setAttribute("data-cvd","on");}catch(e){}})();</script>\n'
+        sb << FONT_LINKS
         sb << '<style>\n' << css() << '\n</style>\n'
         sb << '</head>\n<body>\n'
 
@@ -1324,6 +1325,20 @@ ${recNote}  </div>
         return JS
     }
 
+    // The design system's fonts, loaded as stylesheets: Mona Sans from Google
+    // Fonts and Monaspace Argon from jsDelivr (it is not on Google Fonts). They
+    // are the only network requests the report makes; offline, or if they are
+    // blocked, the CSS falls back to the system font stacks and nothing else
+    // changes. Versions are pinned so a report renders the same over time.
+    static final List<String> FONT_HOSTS = ['https://fonts.googleapis.com', 'https://fonts.gstatic.com', 'https://cdn.jsdelivr.net']
+    private static final String FONT_LINKS =
+            '<link rel="preconnect" href="https://fonts.googleapis.com">\n' +
+            '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>\n' +
+            '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Mona+Sans:wdth,wght@75..125,400..800&amp;display=swap">\n' +
+            ['400', '500', '700'].collect { w ->
+                "<link rel=\"stylesheet\" href=\"https://cdn.jsdelivr.net/npm/@fontsource/monaspace-argon@5.3.0/${w}.css\">\n"
+            }.join('')
+
     // Stroke icons for the header toggles (inherit currentColor). The theme
     // toggle shows the theme it switches to: a sun in dark mode, a moon in light.
     private static final String ICON_SUN = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>'
@@ -1349,8 +1364,8 @@ ${recNote}  </div>
   --radius:8px;
   --hair:var(--line);
   --elev:none; --elev-hover:none;
-  /* Mona Sans and Monaspace Argon (GitHub, SIL OFL) are used when installed;
-     otherwise the system stack. No web fonts: the report stays offline. */
+  /* Mona Sans and Monaspace Argon (GitHub, SIL OFL), loaded from Google Fonts
+     and jsDelivr (see FONT_LINKS). Offline, the system stacks take over. */
   --sans:"Mona Sans","Mona Sans VF",ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
   --mono:"Monaspace Argon","Monaspace Argon Var",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
 }

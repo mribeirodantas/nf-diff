@@ -13,8 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   new nf-diff design system: a light ("Unified") and dark ("Phosphor") theme
   with flat, hairline surfaces; Run A labelled `--- a/<name>` in red and Run B
   `+++ b/<name>` in green, like a unified diff; `@@` section markers; Mona Sans
-  for text and Monaspace Argon for data (used when installed — the report
-  still loads no web fonts). The new wordmark — "nf-diff" cut once and slipped
+  for text and Monaspace Argon for data. The report loads these fonts from
+  Google Fonts and jsDelivr — its only network requests — and falls back to
+  system fonts offline. The new wordmark — "nf-diff" cut once and slipped
   apart in red and green — heads the report, the docs site and the README, and
   a matching favicon is embedded in the report. The header toggles use icons
   instead of emoji, and the report no longer embeds a background photo.

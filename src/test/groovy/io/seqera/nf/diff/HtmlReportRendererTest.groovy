@@ -21,7 +21,8 @@ import spock.lang.Specification
 /**
  * Guards the structure and hard invariants of the generated HTML report so
  * future styling/refactoring changes cannot silently break it:
- *  - the document stays fully self-contained (no network assets, no web fonts);
+ *  - the document is self-contained apart from its font stylesheets, which come
+ *    only from Google Fonts / jsDelivr and fall back to system fonts;
  *  - the brand palette and both themes remain defined;
  *  - the Nextflow attribution line stays in the footer;
  *  - the section/nav skeleton and per-task rendering keep working.
@@ -200,27 +201,30 @@ class HtmlReportRendererTest extends Specification {
 
     // --------------------------------------------------------- self-contained
 
-    def 'report references no external network assets'() {
+    def 'report references no external network assets other than its fonts'() {
         given:
         def html = render(
                 [task(process: 'FOO', name: 'FOO (1)', display: [status: 'COMPLETED', script: 'echo hi'])],
                 [task(process: 'FOO', name: 'FOO (1)', display: [status: 'COMPLETED', script: 'echo bye'])] )
 
-        expect: 'no external scripts, stylesheets, or fonts'
+        expect: 'no external scripts, and no stylesheets beyond the font hosts'
         // The footer carries a clickable <a href> to the project repo — that is
         // a link the user chooses to follow, not an asset the browser auto-loads.
         // Strip anchor hrefs before asserting so this guard stays focused on its
         // stated intent: nothing is fetched over the network to render the report.
         // The favicon is likewise embedded as a data: URI, so it is not fetched.
+        // The only allowed fetches are the font stylesheets, from the font hosts.
+        def fontLinks = (html =~ /<link rel="(?:preconnect|stylesheet)" href="([^"]*)"[^>]*>/).collect { it[1] }
         def assets = html.replaceAll(/<a\b[^>]*>/, '<a>')
                 .replaceAll(/<link rel="icon" type="image\/svg\+xml" href="data:[^"]*">/, '')
+                .replaceAll(/<link rel="(?:preconnect|stylesheet)" href="[^"]*"[^>]*>/, '')
+        !fontLinks.isEmpty()
+        fontLinks.every { url -> HtmlReportRenderer.FONT_HOSTS.any { host -> url.startsWith(host + '/') || url == host } }
         !assets.contains('<script src')
         !assets.contains('<link ')
         !assets.contains('http://')
         !assets.contains('https://')
         !assets.contains('@import')
-        !assets.contains('fonts.googleapis')
-        !assets.contains('fonts.gstatic')
 
         and: 'CSS and JS are inlined'
         html.contains('<style>')
@@ -228,14 +232,19 @@ class HtmlReportRendererTest extends Specification {
         html.contains('<script>')
     }
 
-    def 'report does not load web fonts and keeps a system font stack'() {
+    def 'report keeps a system font fallback behind its web fonts'() {
         given:
         def html = render(
                 [task(process: 'FOO', name: 'FOO (1)', display: [status: 'COMPLETED'])],
                 [task(process: 'FOO', name: 'FOO (1)', display: [status: 'COMPLETED'])] )
 
-        expect:
+        expect: 'the design fonts are named first, the system stacks behind them'
+        html.contains('"Mona Sans"')
+        html.contains('"Monaspace Argon"')
         html.contains('-apple-system')
+        html.contains('ui-monospace')
+
+        and: 'no fonts are embedded in the file itself'
         !html.contains('@font-face')
     }
 
