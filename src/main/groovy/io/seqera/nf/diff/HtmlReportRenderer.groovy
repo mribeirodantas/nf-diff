@@ -320,7 +320,11 @@ ${details}      </dl>
         sb << '  <h2>Summary</h2>\n'
         final total = diff.tasksChanged + diff.tasksAdded + diff.tasksRemoved
         sb << '  <div class="answer">\n'
-        sb << "    <p class=\"verdict-line\">${esc(verdictSentence(diff))}</p>\n"
+        // Lead word ("Different." / "Identical") in heavy weight, the details after it lighter.
+        final verdict = verdictSentence(diff)
+        final cut = verdict.indexOf('. ')
+        final verdictHtml = cut > 0 ? "<strong>${esc(verdict.substring(0, cut + 1))}</strong>${esc(verdict.substring(cut + 1))}" : "<strong>${esc(verdict)}</strong>"
+        sb << "    <p class=\"verdict-line\">${verdictHtml}</p>\n"
         if( total > 0 ) {
             final parts = new ArrayList<String>()
             if( diff.tasksChanged ) parts << "${diff.tasksChanged} changed".toString()
@@ -1950,7 +1954,7 @@ a:hover{text-decoration-color:var(--txt)}
 strong{font-weight:700}
 /* run badges and run-coloured marks */
 .rt{display:inline-flex;align-items:center;justify-content:center;flex:none;width:18px;height:18px;border-radius:4px;
-  font:700 11px/1 var(--mono);color:var(--bg);vertical-align:-3px;font-style:normal}
+  font:700 11px/1 var(--mono);color:var(--bg);vertical-align:baseline;font-style:normal;margin:0 1px}
 .rt.a{background:var(--a)} .rt.b{background:var(--b)}
 mark{background:none;color:inherit;border-radius:3px;padding:0 2px}
 mark.ma{background:var(--a2);color:var(--a-ink)}
@@ -2019,7 +2023,8 @@ html[data-theme="light"] .theme-toggle .ti-light{display:inline}
 .h-count{font:500 14px var(--mono);color:var(--muted);letter-spacing:0}
 /* summary */
 .answer{margin:0 0 18px}
-.verdict-line{margin:0;font-stretch:87.5%;font-weight:800;font-size:28px;line-height:1.2;letter-spacing:-.015em}
+.verdict-line{margin:0;font-weight:600;font-size:20px;line-height:1.35;letter-spacing:-.005em;max-width:60ch}
+.verdict-line strong{font-weight:800}
 .verdict-sub{margin:6px 0 0;color:var(--muted);font-size:14px}
 table.changes th{width:150px}
 table.changes td.go{width:80px;text-align:right;white-space:nowrap}
