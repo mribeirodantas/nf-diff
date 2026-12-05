@@ -11,14 +11,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **New look and logo.** The HTML report and the documentation site use the
   new nf-diff design system: a light ("Unified") and dark ("Phosphor") theme
-  with flat, hairline surfaces; Run A labelled `--- a/<name>` in red and Run B
-  `+++ b/<name>` in green, like a unified diff; `@@` section markers; Mona Sans
-  for text and Monaspace Argon for data. The report loads these fonts from
-  Google Fonts and jsDelivr — its only network requests — and falls back to
-  system fonts offline. The new wordmark — "nf-diff" cut once and slipped
-  apart in red and green — heads the report, the docs site and the README, and
-  a matching favicon is embedded in the report. The header toggles use icons
-  instead of emoji, and the report no longer embeds a background photo.
+  with flat, hairline surfaces, Mona Sans for text and Monaspace Argon for
+  data. The report loads these fonts from Google Fonts and jsDelivr — its only
+  network requests — and falls back to system fonts offline. The new wordmark
+  — "nf-diff" cut once and slipped apart — heads the report, the docs site and
+  the README, and a matching favicon is embedded in the report. The header
+  toggles use icons instead of emoji, and the report no longer embeds a
+  background photo.
+- **Colour-blind-safe run colours throughout the report.** Run A is blue and
+  Run B orange everywhere — badges, bars, plots, "only in A/B" pills, DAG
+  edges and text-diff lines — and every run mention carries its lettered
+  badge. Red/green no longer carries meaning anywhere in the report, so the
+  separate colour-blind palette toggle has been removed. Severity is shown by
+  weight (solid ✕ failed, outlined ~ changed, dashed = same).
+- **Report layout reworked around "what changed".** A sticky top bar names
+  both runs and the verdict; run cards add task, process and wall-time facts
+  (with the B/A fold change). The sidebar shows each section's difference
+  count and groups sections with none under "No differences". The summary
+  opens with a verdict sentence, a "what changed" table linking to each
+  section, and a tasks-by-process grid. Unchanged rows are folded in every
+  section; changed values mark only the part that differs; Processes and
+  Software are merged into one table with short tool names; the config section
+  defaults to per-key change cards; failures show the last stderr line; and
+  each section's background note sits behind an "About this section" toggle.
+- **Performance plot shows direction.** The diverging-bar chart is replaced by
+  one plot per metric: an arrow from the Run A value to the Run B value on a
+  shared log scale, grouped by process, with the label beside B giving the
+  values and the fold change in words ("2.4× slower", "9.5× faster").
 
 ## [0.9.7] - 2026-11-12
 

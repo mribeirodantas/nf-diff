@@ -39,7 +39,7 @@ By default the report highlights **meaningful** changes and treats always-differ
 
 ## Output
 
-A single, standalone HTML document — inline CSS/JS/SVG, light/dark theme, works offline (only its fonts load from Google Fonts / jsDelivr) — that you can open in a browser or email to a colleague. It's paginated behind a vertical sidebar, and the performance page leads with a diverging-bar chart of the biggest movers. For CI and scripting, `--format=json` and `--format=md` emit the same comparison, and `--fail-on-change` turns any difference into a non-zero exit code.
+A single, standalone HTML document — inline CSS/JS/SVG, light/dark theme, works offline (only its fonts load from Google Fonts / jsDelivr) — that you can open in a browser or email to a colleague. It's paginated behind a vertical sidebar, and the performance page leads with an A → B arrow plot of the biggest movers. Run A is always blue and Run B orange, a colour-blind-safe pair. For CI and scripting, `--format=json` and `--format=md` emit the same comparison, and `--fail-on-change` turns any difference into a non-zero exit code.
 
 ## Get Started
 

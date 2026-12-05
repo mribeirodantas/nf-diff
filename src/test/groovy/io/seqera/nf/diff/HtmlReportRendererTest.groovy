@@ -76,46 +76,52 @@ class HtmlReportRendererTest extends Specification {
         html.contains('id="regressions"')
 
         and: 'the regression row surfaces the metric and signed delta'
-        html.contains('Performance regressions')
+        html.contains('<h2>Performance')
         html.contains('+200.0%')
 
-        and: 'a diverging-bar plot leads the section, with a bar for the flagged metric'
+        and: 'an A-to-B dumbbell plot leads the section, labelled with the fold change in words'
         html.contains('class="rp-plot"')
         html.contains('class="rp-svg"')
-        html.contains('rp-bar worse')
+        html.contains('rp-row worse')
+        html.contains('3.0× slower')
         html.contains('class="rp-legend"')
+
+        and: 'the threshold and slower/faster colours are never red/green run colours'
+        !html.contains('rp-bar')
     }
 
-    def 'regressions plot scales by finite deltas when one delta is unbounded (#8)'() {
+    def 'a metric that grows from zero is still plotted and labelled (#8)'() {
         given: 'FOO peak RSS grows from 0 (+Infinity) and BAR runs 4x slower (+300%)'
         def html = render(
                 [task(process: 'FOO', name: 'FOO (1)', hash: 'h1', raw: [peak_rss: 0L]),
                  task(process: 'BAR', name: 'BAR (1)', hash: 'h2', raw: [realtime: 1_000L])],
                 [task(process: 'FOO', name: 'FOO (1)', hash: 'h1', raw: [peak_rss: 1024L]),
                  task(process: 'BAR', name: 'BAR (1)', hash: 'h2', raw: [realtime: 4_000L])] )
-        def widths = (html =~ /class="rp-bar[^"]*" x="[^"]*" y="[^"]*" width="(\d+)"/).collect { it[1] as int }
 
-        expect: 'both bars are drawn at full length rather than collapsing to 1px'
-        widths.size() == 2
-        widths.every { it == 220 }
+        expect: 'one plot per metric, each with its own row'
+        (html =~ /class="rp-plot"/).size() == 2
+        (html =~ /<g class="rp-row /).size() == 2
 
-        and: 'the unbounded delta is still labelled'
+        and: 'the finite change reads as a fold, the unbounded one in words and as +∞% in the table'
+        html.contains('4.0× slower')
+        html.contains('heavier, from zero')
         html.contains('+∞%')
     }
 
-    def 'finite bars stay proportional alongside an unbounded delta (#8)'() {
-        given: '+Infinity, +300% and +100% deltas'
+    def 'the label always sits next to B, on the side B lands'() {
+        given: 'BAR gets 4x slower, BAZ gets 2x faster'
         def html = render(
-                [task(process: 'FOO', name: 'FOO (1)', hash: 'h1', raw: [peak_rss: 0L]),
-                 task(process: 'BAR', name: 'BAR (1)', hash: 'h2', raw: [realtime: 1_000L]),
-                 task(process: 'BAZ', name: 'BAZ (1)', hash: 'h3', raw: [realtime: 1_000L])],
-                [task(process: 'FOO', name: 'FOO (1)', hash: 'h1', raw: [peak_rss: 1024L]),
-                 task(process: 'BAR', name: 'BAR (1)', hash: 'h2', raw: [realtime: 4_000L]),
+                [task(process: 'BAR', name: 'BAR (1)', hash: 'h2', raw: [realtime: 1_000L]),
+                 task(process: 'BAZ', name: 'BAZ (1)', hash: 'h3', raw: [realtime: 4_000L])],
+                [task(process: 'BAR', name: 'BAR (1)', hash: 'h2', raw: [realtime: 4_000L]),
                  task(process: 'BAZ', name: 'BAZ (1)', hash: 'h3', raw: [realtime: 2_000L])] )
-        def widths = (html =~ /class="rp-bar[^"]*" x="[^"]*" y="[^"]*" width="(\d+)"/).collect { it[1] as int }
+        def rows = (html =~ /<g class="rp-row (\w+)">.*?<circle class="rp-b" cx="([\d.]+)".*?<text class="rp-val" x="([\d.]+)"/).collect { [it[1], it[2] as double, it[3] as double] }
 
-        expect: 'rows are worst-first: infinite (full), +300% (full finite scale), +100% (a third)'
-        widths == [220, 220, 73]
+        expect: 'slower rows label to the right of B, faster rows to the left'
+        rows.size() == 2
+        rows.find { it[0] == 'worse' }.with { it[2] > it[1] }
+        rows.find { it[0] == 'better' }.with { it[2] < it[1] }
+        html.contains('2.0× faster')
     }
 
     def 'regressions plot is absent when no metric crosses the threshold'() {
@@ -142,30 +148,31 @@ class HtmlReportRendererTest extends Specification {
 
     // --------------------------------------------------------- nav alerts
 
-    def 'a changed section gets a nav alert icon, informational sections do not'() {
+    def 'a changed section shows its difference count in the nav'() {
         given: 'two runs whose only task differs in its script (a meaningful change)'
         def html = render(
                 [task(process: 'FOO', name: 'FOO (1)', hash: 'h1', display: [status: 'COMPLETED', script: 'x'])],
                 [task(process: 'FOO', name: 'FOO (1)', hash: 'h2', display: [status: 'COMPLETED', script: 'y'])] )
 
-        expect: 'the Tasks nav link carries the alert marker'
-        html.contains('href="#tasks"><span class="nav-label">Tasks</span><span class="nav-alert"')
+        expect: 'the Tasks nav link carries its count'
+        html.contains('href="#tasks"><span class="nav-label">Tasks</span><span class="nav-count" title="1 difference">1</span>')
 
-        and: 'the icon is only ever emitted inside a nav link, and the CSS token is defined'
-        html.contains('.sidenav a .nav-alert')
+        and: 'sections without differences are grouped at the bottom, without a count'
+        html.contains('<div class="sidenav-title">No differences</div>')
+        html.contains('href="#metadata" class="same"><span class="nav-label">Metadata</span></a>')
 
         and: 'Summary (overview) never alerts'
         html.contains('href="#summary" class="active"><span class="nav-label">Summary</span></a>')
     }
 
-    def 'identical runs produce no nav alert icons'() {
+    def 'identical runs produce no nav counts'() {
         given: 'two byte-identical tasks (only the always-changing hash differs)'
         def html = render(
                 [task(process: 'FOO', name: 'FOO (1)', hash: 'h1', display: [status: 'COMPLETED', script: 'x'])],
                 [task(process: 'FOO', name: 'FOO (1)', hash: 'h2', display: [status: 'COMPLETED', script: 'x'])] )
 
         expect: 'no section is flagged'
-        !html.contains('class="nav-alert"')
+        !html.contains('class="nav-count"')
     }
 
     // --------------------------------------------------------- run chips
@@ -270,9 +277,9 @@ class HtmlReportRendererTest extends Specification {
         and: 'the theme toggle control is rendered'
         html.contains('id="theme-toggle"')
 
-        and: 'a colorblind-safe palette toggle is rendered with its overrides'
-        html.contains('id="cvd-toggle"')
-        html.contains('html[data-cvd="on"]')
+        and: 'run colours are always the colour-blind-safe pair, so there is no palette toggle'
+        !html.contains('id="cvd-toggle"')
+        !html.contains('data-cvd')
     }
 
     // ----------------------------------------------------------- attribution
@@ -434,7 +441,7 @@ class HtmlReportRendererTest extends Specification {
                 cfg('conda.enabled',   null,  'true') ]  // only in Run B
     }
 
-    def 'resolved-config section renders a generic tabset with table + two diff views'() {
+    def 'resolved-config section renders a generic tabset with change cards and a full diff'() {
         given: 'a diff whose config layer carries changed and side-only keys'
         def t = task(process: 'FOO', name: 'FOO (1)', display: [status: 'COMPLETED', script: 'x'])
         def diff = new RunComparator().compare(snap('runA', [t]), snap('runB', [t]))
@@ -445,13 +452,13 @@ class HtmlReportRendererTest extends Specification {
 
         then: 'the section uses the shared, generalized tab classes (not dag-specific)'
         html.contains('class="tabset"')
-        html.contains('class="tab active" data-tab="table"')
+        html.contains('class="tab active" data-tab="changed"')
         html.contains('data-tab="full"')
-        html.contains('data-tab="changed"')
         !html.contains('dag-tabset')
 
-        and: 'the original key/Run A/Run B table survives as the default panel'
-        html.contains('class="tab-panel is-active" data-tab="table"')
+        and: 'the changed keys, as A/B cards, are the default panel'
+        html.contains('class="tab-panel is-active" data-tab="changed"')
+        html.contains('class="kcard"')
         html.contains('process.memory')
     }
 
