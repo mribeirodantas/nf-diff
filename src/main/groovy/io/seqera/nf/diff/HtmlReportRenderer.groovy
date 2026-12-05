@@ -126,6 +126,15 @@ class HtmlReportRenderer {
         return "<span class=\"${cls}\">${icon ?: ''}${inlineLogo() ?: '<span>nf-diff</span>'}</span>"
     }
 
+    /** "8 changed, 3 new in B, 1 removed in B", leaving out zero counts. */
+    private String taskCountText(DiffResult diff) {
+        final parts = new ArrayList<String>()
+        if( diff.tasksChanged ) parts << "${diff.tasksChanged} changed".toString()
+        if( diff.tasksAdded ) parts << "${diff.tasksAdded} new in ${tag('b')}".toString()
+        if( diff.tasksRemoved ) parts << "${diff.tasksRemoved} removed in ${tag('b')}".toString()
+        return parts.join(', ')
+    }
+
     /** Short "11 tasks differ" / "identical" verdict for the top bar. */
     private static String shortVerdict(DiffResult diff) {
         if( diff.identical )
@@ -175,8 +184,8 @@ class HtmlReportRenderer {
         details << fact('Tasks', "<strong>${run.tasks.size()}</strong>${side == 'b' ? countDelta(other.tasks.size(), run.tasks.size()) : ''}".toString())
         details << fact('Processes', "<strong>${procs}</strong>${side == 'b' ? countDelta(otherProcs, procs) : ''}".toString())
         if( anyFailed ) {
-            final note = failedTasks > 0 && isSucceeded(status) ? ' <span class="mu">(run still succeeded)</span>' : ''
-            details << fact('Failed tasks', failedTasks > 0 ? "<span class=\"bad\">${failedTasks}</span>${note}".toString() : '0')
+            final note = failedTasks > 0 && isSucceeded(status) ? '<span class="mu fact-note">run still succeeded</span>' : ''
+            details << fact('Failed tasks', failedTasks > 0 ? "<span class=\"pill status-err\">${failedTasks}</span>${note}".toString() : '0')
         }
         String wall = "<span class=\"mono\">${Format.duration(run.durationMillis)}</span>"
         if( side == 'b' && run.durationMillis != null && other.durationMillis != null )
@@ -313,10 +322,15 @@ ${details}      </dl>
         return h.toString()
     }
 
+    private static final String ICON_WARN_BIG =
+            '<svg class="h-ico warn" viewBox="0 0 24 24" width="0.8em" height="0.8em" aria-hidden="true"><path d="M12 3 2 21h20L12 3Z" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/><path d="M12 10v5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><circle cx="12" cy="18" r="1.4" fill="currentColor"/></svg>'
+    private static final String ICON_OK_BIG =
+            '<svg class="h-ico ok" viewBox="0 0 24 24" width="0.8em" height="0.8em" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="m7.5 12.5 3 3 6-6.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+
     private static final String DIFF_SWITCH =
             '<div class="seg" role="group" aria-label="Diff layout">' +
-            '<button type="button" class="seg-btn" data-layout="inline">Inline</button>' +
-            '<button type="button" class="seg-btn" data-layout="split">Side by side</button></div>'
+            '<button type="button" class="seg-btn" data-layout="inline">Unified</button>' +
+            '<button type="button" class="seg-btn" data-layout="split">Split</button></div>'
 
     /** Summary line of a collapsed fold: chevron, label and a Show/Hide cue. */
     private static String foldSummary(String label) {
@@ -327,31 +341,12 @@ ${details}      </dl>
 
     private void renderSummary(StringBuilder sb, DiffResult diff) {
         sb << '<section id="summary" class="section">\n'
-        final total = diff.tasksChanged + diff.tasksAdded + diff.tasksRemoved
-        // Hero: what this is, the take-home, how to read it.
+        // Hero: the take-home only.
         sb << '  <div class="hero">\n'
         sb << '    <div class="hero-text">\n'
-        sb << '      <div class="eyebrow">nf-diff comparison report</div>\n'
-        sb << "      <h1 class=\"takehome ${diff.identical ? 'same' : 'diff'}\">${diff.identical ? 'These runs are identical' : 'These runs differ'}</h1>\n"
-        sb << "      <p class=\"verdict-line\">${esc(verdictDetail(diff))}</p>\n"
-        if( total > 0 ) {
-            final parts = new ArrayList<String>()
-            if( diff.tasksChanged ) parts << "${diff.tasksChanged} changed".toString()
-            if( diff.tasksRemoved ) parts << "${diff.tasksRemoved} only in ${tag('a')}".toString()
-            if( diff.tasksAdded ) parts << "${diff.tasksAdded} only in ${tag('b')}".toString()
-            String sub = "${total} task${total == 1 ? '' : 's'} differ: ${parts.join(', ')}"
-            if( diff.tasksRecomputed > 0 )
-                sub += " · ${diff.tasksRecomputed} would recompute rather than resume"
-            sb << "      <p class=\"verdict-sub\">${sub}</p>\n"
-        }
+        sb << "      <h1 class=\"takehome ${diff.identical ? 'same' : 'diff'}\">${diff.identical ? "These runs are identical ${ICON_OK_BIG}" : "These runs differ ${ICON_WARN_BIG}"}</h1>\n"
         sb << '    </div>\n'
         sb << '    <div class="hero-logo">' << brandMark('hero-mark') << '</div>\n'
-        sb << '  </div>\n'
-        sb << '  <div class="intro">\n'
-        sb << "    <p>This report compares two runs of a Nextflow pipeline: ${tag('a')} <strong class=\"mono\">${esc(nameA)}</strong> (before) and ${tag('b')} <strong class=\"mono\">${esc(nameB)}</strong> (after). "
-        sb << 'It was generated by <strong>nf-diff</strong> from the run history and task cache Nextflow keeps in the launch directory, '
-        sb << "on ${esc(Format.datetime(diff.generatedAt))}. Use it to find out why two runs gave different results, ran differently, or would not resume.</p>\n"
-        sb << '    <p class="mu">Each section lists only what differs; identical items are folded away and can be expanded. Run A is always blue and Run B orange. Use the sidebar to jump between sections, and <em>About</em> beside a heading for what that section compares.</p>\n'
         sb << '  </div>\n'
 
         sb << '  <div class="runs">\n'
@@ -377,41 +372,6 @@ ${details}      </dl>
         if( sameRows )
             sb << "  <div class=\"fold-line\">No differences in: ${esc(sameRows.collect { ChangeRow r -> r.label.toLowerCase() }.join(', '))}</div>\n"
         sb << '</section>\n'
-    }
-
-    /** "1 new failure, 1 new process and 2 tools changed." */
-    private static String verdictDetail(DiffResult diff) {
-        if( diff.identical )
-            return diff.showObvious
-                    ? 'No differences in any inspected layer.'
-                    : 'No differences, ignoring fields that always change between runs (run name, timing, work directories).'
-        final parts = new ArrayList<String>()
-        final nf = diff.newFailureCount()
-        if( nf ) parts << plural(nf, 'new failure', 'new failures')
-        final rf = diff.resolvedFailureCount()
-        if( rf ) parts << plural(rf, 'failure fixed', 'failures fixed')
-        final added = diff.processes.count { ProcessDiff p -> p.added } as int
-        if( added ) parts << plural(added, 'new process', 'new processes')
-        final removed = diff.processes.count { ProcessDiff p -> p.removed } as int
-        if( removed ) parts << plural(removed, 'process dropped', 'processes dropped')
-        final renamed = diff.processesRenamed()
-        if( renamed ) parts << plural(renamed, 'process renamed', 'processes renamed')
-        final sw = diff.softwareChangedCount()
-        if( sw ) parts << plural(sw, 'tool changed', 'tools changed')
-        final pr = diff.params.count { FieldDiff fd -> fd.isHighlighted(diff.showObvious) } as int
-        if( pr ) parts << plural(pr, 'parameter changed', 'parameters changed')
-        final cf = diff.config.count { FieldDiff fd -> fd.isHighlighted(diff.showObvious) } as int
-        if( cf ) parts << plural(cf, 'config setting changed', 'config settings changed')
-        if( parts.isEmpty() ) {
-            final total = diff.tasksChanged + diff.tasksAdded + diff.tasksRemoved
-            if( total ) parts << plural(total, 'task differs', 'tasks differ')
-        }
-        if( parts.isEmpty() )
-            return 'See the sections below for details.'
-        if( parts.size() == 1 )
-            return "${parts[0].capitalize()}.".toString()
-        final head = parts.subList(0, parts.size() - 1).join(', ')
-        return "${head.capitalize()} and ${parts.last()}.".toString()
     }
 
     private static String plural(int n, String one, String many) {
@@ -483,7 +443,7 @@ ${details}      </dl>
 
         final total = diff.tasksChanged + diff.tasksAdded + diff.tasksRemoved
         rows << new ChangeRow(id: 'tasks', label: 'Tasks', count: total,
-                example: total ? "${diff.tasksChanged} changed, ${diff.tasksRemoved} only in ${tag('a')}, ${diff.tasksAdded} only in ${tag('b')}".toString() : null)
+                example: total ? taskCountText(diff) : null)
 
         if( diff.diffOutputs ) {
             final ch = diff.outputs.findAll { DiffResult.OutputDiff od -> od.hasChanges() }
@@ -615,7 +575,7 @@ ${body}    </div>
         sb << '<section id="failures" class="section">\n'
         final nf = diff.newFailureCount()
         sb << heading('Failures', nf ? "${nf} new" : null,
-                'What failed and why, rolled up by process, status and exit code, read from the run cache (no work directories needed). <strong>new in B</strong> is a failure signature seen only in Run B; <strong>fixed in B</strong> one that was in Run A but is gone in Run B. A task can fail while its run still succeeds (for example under <code>errorStrategy \'ignore\'</code>), so the run status in the summary is what Nextflow reported for the run as a whole.')
+                '<ul><li>Failed tasks, grouped by process, status and exit code.</li><li><strong>new in B</strong>: fails only in Run B.</li><li><strong>fixed in B</strong>: failed in Run A, not in Run B.</li><li>A run can succeed with failed tasks (<code>errorStrategy \'ignore\'</code>).</li></ul>')
 
         if( DiffResult.runFailed(diff.runA) )
             sb << "  <p class=\"warn-note\"><strong>⚠</strong> ${tag('a')} finished in status <span class=\"mono\">${esc(statusLabel(diff.runA.status))}</span>.</p>\n"
@@ -663,7 +623,7 @@ ${body}    </div>
         final same = diff.metadata.findAll { FieldDiff fd -> !fd.changed }
         sb << '<section id="metadata" class="section">\n'
         sb << heading('Run metadata', shown ? "${shown.size()} differ" : null,
-                'The <em>Nextflow version</em>, <em>build</em> and runtime environment (<em>container engine</em>, <em>Wave</em>, <em>Fusion</em>) rows are read from each run\'s data-lineage store (<code>lineage.enabled=true</code>, Nextflow 25.04+) and appear only when a run recorded one. Without a lineage store, the Nextflow version and build are recovered from the launch directory\'s <code>.nextflow.log*</code> files, which Nextflow keeps for the ten most recent runs only. Per-run <em>plugin</em> versions are not shown: Nextflow does not persist them in the lineage store, the history file, or the task cache, so they cannot be compared. Fields that always differ between runs (run name, session id, timing) are folded separately.')
+                '<ul><li>Nextflow version, build and runtime (container engine, Wave, Fusion).</li><li>Source: the lineage store (<code>lineage.enabled=true</code>), else <code>.nextflow.log*</code> (last 10 runs only).</li><li>Plugin versions are not recorded by Nextflow, so they are not compared.</li><li>Fields that always differ (run name, session id, timing) are folded.</li></ul>')
         if( shown ) {
             sb << '  <table class="kv">\n'
             sb << "    <thead><tr><th>Field</th>${runTh('a')}${runTh('b')}</tr></thead>\n  <tbody>\n"
@@ -706,7 +666,7 @@ ${body}    </div>
         sb << '<section id="params" class="section">\n'
         final changed = diff.params.findAll { FieldDiff fd -> fd.isHighlighted(ob) }
         sb << heading('Parameters &amp; options', diff.params ? "${changed.size()} differ" : null,
-                'Pipeline params (<code>--foo</code>) and Nextflow options (<code>-profile</code>, <code>-r</code>) from each run\'s launch command, merged with any <code>-params-file</code> contents. The <em>Source</em> column shows whether a value came from the command line, a params-file, or both (the command line wins on conflict). Params that were <em>not</em> passed at launch &mdash; e.g. defaults, or values set inside <code>nextflow.config</code> or an activated profile &mdash; are resolved config, not launch input, so they appear in the <a href="#config">Configuration</a> section rather than here.')
+                '<ul><li>Params (<code>--foo</code>) and options (<code>-profile</code>, <code>-r</code>) from the launch command and <code>-params-file</code>.</li><li><em>Source</em>: command line, params file or both. The command line wins.</li><li>Defaults and values from config files are in <a href="#config">Configuration</a>.</li></ul>')
         if( diff.params.isEmpty() ) {
             sb << '  <p class="mode-note">No command-line parameters were recorded for these runs.</p>\n'
             sb << '</section>\n'
@@ -752,7 +712,7 @@ ${body}    </div>
         final ob = diff.showObvious
         final changed = diff.config.findAll { FieldDiff fd -> fd.isHighlighted(ob) }
         sb << '<section id="config" class="section">\n'
-        final about = 'The configuration each run resolved to, flattened to <code>key = value</code> lines. Changed keys are shown as a diff with the changed words highlighted; switch between an inline and a side-by-side layout with the toggle. Keys that are identical in both runs are folded underneath.' +
+        final about = '<ul><li>The resolved config of each run, as <code>key = value</code> lines.</li><li>Changed words are highlighted.</li><li>Identical keys are folded.</li></ul>' +
                 (diff.configNote ? " ${esc(diff.configNote)}" : '')
         sb << heading('Resolved configuration', diff.config ? "${changed.size()} differ" : null, about, !diff.config.isEmpty())
         final provWarning = diff.configProvenance?.warning()
@@ -849,16 +809,18 @@ ${body}    </div>
      */
     private String diffView(List<List<LineDiff.Op>> hunks) {
         final uni = new StringBuilder()
-        final split = new StringBuilder()
+        final left = new StringBuilder()
+        final right = new StringBuilder()
         hunks.eachWithIndex { List<LineDiff.Op> ops, int hi ->
-            if( hi > 0 ) { uni << '<div class="hunk-sep"></div>'; split << '<div class="hunk-sep"></div>' }
+            if( hi > 0 ) { uni << '<div class="hunk-sep"></div>'; left << '<div class="hunk-sep"></div>'; right << '<div class="hunk-sep"></div>' }
             int i = 0
             while( i < ops.size() ) {
                 final op = ops[i]
                 if( op.type == LineDiff.Type.EQUAL ) {
                     final t = esc(op.text)
                     uni << line('eq', '', t)
-                    split << "<div class=\"sr\">${line('eq', '', t)}${line('eq', '', t)}</div>"
+                    left << line('eq', '', t)
+                    right << line('eq', '', t)
                     i++
                     continue
                 }
@@ -882,16 +844,15 @@ ${body}    </div>
                 ha.each { String h -> uni << line('del', 'A', h) }
                 hb.each { String h -> uni << line('ins', 'B', h) }
                 for( int k = 0; k < n; k++ ) {
-                    final left = k < ha.size() ? line('del', 'A', ha[k]) : line('empty', '', '')
-                    final right = k < hb.size() ? line('ins', 'B', hb[k]) : line('empty', '', '')
-                    split << "<div class=\"sr\">${left}${right}</div>"
+                    left << (k < ha.size() ? line('del', 'A', ha[k]) : line('empty', '', ''))
+                    right << (k < hb.size() ? line('ins', 'B', hb[k]) : line('empty', '', ''))
                 }
             }
         }
         return """\
       <div class="dv">
         <div class="dv-inline code">${uni}</div>
-        <div class="dv-split code"><div class="sr sr-head"><div>${tag('a')} ${esc(nameA)}</div><div>${tag('b')} ${esc(nameB)}</div></div>${split}</div>
+        <div class="dv-split code"><div class="sr sr-head"><div>${tag('a')} ${esc(nameA)}</div><div>${tag('b')} ${esc(nameB)}</div></div><div class="sr sp"><div class="sp-col"><div class="sp-in">${left}</div></div><div class="sp-col"><div class="sp-in">${right}</div></div></div></div>
       </div>
 """
     }
@@ -935,7 +896,7 @@ ${body}    </div>
         final same = rows.findAll { ProcRow r -> !r.changed }
         sb << '<section id="processes" class="section">\n'
         sb << heading('Processes &amp; software', "${changed.size()} differ",
-                'Task counts per process, and the container image and Conda package spec each process ran with, read from the run cache. <em>new tool version</em> means a tool\'s version changed; <em>image rebuilt</em> means the image changed while the tools and versions it names did not (e.g. a new Wave build); <em>different tools</em> means the tools themselves changed. Hover a tool name for the full image. Renamed processes are inferred from what each process ran, not from its name alone; their tasks are matched across the rename in every other section.')
+                '<ul><li>Task count, container and Conda spec for each process.</li><li><em>new tool version</em>: a tool version changed.</li><li><em>image rebuilt</em>: same tools and versions, new image (for example, a new Wave build).</li><li><em>different tools</em>: the tools changed.</li><li>Hover a tool name to see the full image.</li></ul>')
         if( changed ) {
             sb << '  <table class="proc">\n'
             sb << '    <thead><tr><th>Process</th><th>Tasks</th><th>Software</th><th>Change</th></tr></thead>\n  <tbody>\n'
@@ -1069,7 +1030,7 @@ ${body}    </div>
         final slower = diff.regressions.count { RegressionDiff r -> r.regression } as int
         final faster = diff.regressions.size() - slower
         sb << heading('Performance', diff.regressions ? "${slower} slower · ${faster} faster in B" : null,
-                "Task metrics that changed by &ge; ${esc(thr)}% between the runs. Each row is an arrow from ${tag('a')} to ${tag('b')} on a shared log scale; the label sits next to B and says how B compares with A. <em>Same work</em> marks tasks whose cache hash is identical, so the cost change is environmental rather than a different computation. On narrow screens the plot is replaced by the table.")
+                "<ul><li>Task metrics that changed by &ge; ${esc(thr)}%.</li><li>Each arrow goes from ${tag('a')} to ${tag('b')} (log scale).</li><li><em>Same work</em>: same cache hash. The change comes from the environment.</li></ul>")
         if( diff.regressions.isEmpty() ) {
             sb << "  <p class=\"mode-note\">No task metric (realtime, peak RSS, peak VMEM) changed by &ge; ${esc(thr)}% between the runs.</p>\n"
             sb << '</section>\n'
@@ -1289,7 +1250,7 @@ ${body}    </div>
             return
         sb << '<section id="efficiency" class="section">\n'
         sb << heading('Resource efficiency', null,
-                'Peak measured CPU / memory versus what each process <em>requested</em>, read from the run cache. <strong>over-provisioned</strong> = used under 50% of the reservation (wasted allocation); <strong>tight</strong> = used 90%+ of it (risk of OOM kills or CPU throttling). Informational only &mdash; this never affects the identical verdict.')
+                '<ul><li>Peak CPU and memory use against the request of each process.</li><li><strong>over-provisioned</strong>: used less than 50%.</li><li><strong>tight</strong>: used 90% or more. Risk of OOM kills or throttling.</li><li>For information only. It does not change the verdict.</li></ul>')
         sb << '  <table class="proc">\n'
         sb << "    <thead><tr><th>Process</th><th>CPU eff. ${tag('a')}</th><th>CPU eff. ${tag('b')}</th><th>CPU</th>"
         sb << "<th>Mem eff. ${tag('a')}</th><th>Mem eff. ${tag('b')}</th><th>Mem</th></tr></thead>\n  <tbody>\n"
@@ -1352,7 +1313,7 @@ ${body}      </div>
         final same = diffs.findAll { DiffResult.OutputDiff od -> !od.hasChanges() }
         final nFiles = changed.sum(0) { DiffResult.OutputDiff od -> od.files.count { it.kind != Kind.UNCHANGED } } as int
         sb << "<section id=\"${id}\" class=\"section\">\n"
-        final about = "Each task's ${noun} files, matched by path and compared by size and content hash; text files that changed also get a line diff. Click a row to see its files." + (note ? " ${esc(note)}" : '')
+        final about = "<ul><li>The ${noun} files of each task, matched by path.</li><li>Compared by size and content hash. Changed text files get a diff.</li><li>Click a row to see its files.</li></ul>" + (note ? " ${esc(note)}" : '')
         sb << heading(title, changed ? "${plural(nFiles, 'file differs', 'files differ')} in ${plural(changed.size(), 'task', 'tasks')}" : null, about, changed.any { DiffResult.OutputDiff od -> od.files.any { it.hasLineDiff() } })
         if( changed.isEmpty() ) {
             sb << "  <p class=\"mode-note\">No ${noun}-file differences were detected across the compared tasks.</p>\n"
@@ -1434,7 +1395,7 @@ ${body}      </div>
         final same = all.findAll { DiffResult.OutputFileDiff f -> f.kind == Kind.UNCHANGED }
         sb << '<section id="published" class="section">\n'
         sb << heading('Published outputs', changed ? plural(changed.size(), 'file differs', 'files differ') : null,
-                'The two runs\' published output directories compared file by file.' + (diff.publishedNote ? " ${esc(diff.publishedNote)}" : ''),
+                '<ul><li>The published output folders of the two runs, compared file by file.</li></ul>' + (diff.publishedNote ? " ${esc(diff.publishedNote)}" : ''),
                 changed.any { it.hasLineDiff() })
         if( changed.isEmpty() ) {
             sb << '  <p class="mode-note">No published-output differences were detected between the two directories.</p>\n'
@@ -1470,7 +1431,7 @@ ${body}      </div>
         final same = diff.logs.findAll { DiffResult.LogDiff ld -> !ld.hasChanges() }
         sb << '<section id="logs" class="section">\n'
         sb << heading('Task logs', changed ? "${changed.size()} differ" : null,
-                'Each task\'s <code>.command.out</code>, <code>.command.err</code> and <code>.command.log</code>, with its exit code and status. Logs legitimately vary between runs, so this section is informational. Click a row to see its log diffs.' + (diff.logsNote ? " ${esc(diff.logsNote)}" : ''),
+                '<ul><li><code>.command.out</code>, <code>.command.err</code> and <code>.command.log</code> of each task, with exit code and status.</li><li>Logs often change between runs. For information only.</li><li>Click a row to see its diffs.</li></ul>' + (diff.logsNote ? " ${esc(diff.logsNote)}" : ''),
                 !changed.isEmpty())
         if( changed.isEmpty() ) {
             sb << '  <p class="mode-note">No task log differences were detected across the compared tasks.</p>\n'
@@ -1515,7 +1476,7 @@ ${body}      </div>
         final changed = diff.dag.findAll { DiffResult.DagEdgeDiff d -> d.isAdded() || d.isRemoved() }
         sb << '<section id="dag" class="section">\n'
         sb << heading('Process wiring', changed ? plural(changed.size(), 'edge differs', 'edges differ') : null,
-                'Which process feeds which, from each run\'s DAG. <em>Changes</em> shows both runs in one graph: wiring only in Run B is solid orange and drawn below the shared graph, wiring only in Run A is dashed blue. The other tabs show each run\'s own graph.' + (diff.dagNote ? " ${esc(diff.dagNote)}" : ''))
+                '<ul><li>Which process feeds which, from the DAG of each run.</li><li><em>Changes</em>: both runs in one graph. Solid orange is only in Run B. Dashed blue is only in Run A.</li><li>The other tabs show the graph of each run.</li></ul>' + (diff.dagNote ? " ${esc(diff.dagNote)}" : ''))
         if( changed.isEmpty() ) {
             sb << '  <p class="mode-note">No process&rarr;process wiring differences were detected.</p>\n'
             sb << '</section>\n'
@@ -1677,7 +1638,10 @@ ${body}      </div>
 
         // Edges first, so nodes paint on top. B-only edges last, so a dashed
         // A-only edge is never painted over.
-        final int dx = (int)(DAG_COL_W * 0.4d)
+        // Edges in the style of the design artboard: straight between nodes
+        // on one row; between rows an S-bend next to the lower node's side,
+        // then a straight run, so B's new wiring visibly loops down.
+        final edgeLabels = new StringBuilder()
         final ordEdges = new ArrayList<DiffResult.DagEdgeDiff>(edges.findAll { DiffResult.DagEdgeDiff d -> !d.isAdded() })
         ordEdges.addAll(edges.findAll { DiffResult.DagEdgeDiff d -> d.isAdded() })
         ordEdges.each { DiffResult.DagEdgeDiff d ->
@@ -1686,12 +1650,38 @@ ${body}      </div>
             if( pf == null || pt == null )
                 return
             final cls = d.isAdded() ? 'add' : (d.isRemoved() ? 'rem' : 'eq')
-            final x1 = pf[0] + DAG_NODE_W
-            final y1 = pf[1] + (DAG_NODE_H / 2 as int)
-            final x2 = pt[0]
-            final y2 = pt[1] + (DAG_NODE_H / 2 as int)
-            svg << "      <path class=\"dag-edge ${cls}\" d=\"M${x1},${y1} C${x1 + dx},${y1} ${x2 - dx},${y2} ${x2},${y2}\" marker-end=\"url(#dag-arr-${cls})\"/>\n"
+            final int x1 = pf[0] + DAG_NODE_W
+            final int x2 = pt[0] - 2
+            final int m1 = pf[1] + (DAG_NODE_H / 2 as int)
+            final int m2 = pt[1] + (DAG_NODE_H / 2 as int)
+            String path
+            if( x2 <= x1 + 8 ) {
+                // Backward or overlapping (a stray cycle): a plain curve.
+                path = "M${x1},${m1} C${x1 + 60},${m1} ${x2 - 60},${m2} ${x2},${m2}"
+            }
+            else if( m1 == m2 ) {
+                path = "M${x1},${m1} L${x2},${m2}"
+                if( diffLegend && cls == 'rem' && x2 - x1 > 70 )
+                    edgeLabels << "      <text class=\"dag-elbl rem\" x=\"${(x1 + x2) / 2 as int}\" y=\"${m1 - 8}\" text-anchor=\"middle\">A only</text>\n"
+            }
+            else {
+                final int off = 9
+                final int cw = Math.min(56, x2 - x1 - 8)
+                final int hw = (cw / 2) as int
+                if( m2 > m1 ) {
+                    // Down: bend right after the source, then run along the lower row.
+                    final int y1 = m1 + off
+                    path = "M${x1},${y1} C${x1 + hw},${y1} ${x1 + hw},${m2} ${x1 + cw},${m2} L${x2},${m2}"
+                }
+                else {
+                    // Up: run along the lower row, then bend into the target.
+                    final int y2 = m2 + off
+                    path = "M${x1},${m1} L${x2 - cw},${m1} C${x2 - hw},${m1} ${x2 - hw},${y2} ${x2},${y2}"
+                }
+            }
+            svg << "      <path class=\"dag-edge ${cls}\" d=\"${path}\" marker-end=\"url(#dag-arr-${cls})\"/>\n"
         }
+        svg << edgeLabels
 
         nodes.each { String n ->
             final p = pos.get(n)
@@ -1704,7 +1694,7 @@ ${body}      </div>
             svg << "<rect x=\"${p[0]}\" y=\"${p[1]}\" width=\"${DAG_NODE_W}\" height=\"${DAG_NODE_H}\" rx=\"7\"/>"
             svg << "<text x=\"${cx}\" y=\"${cy}\" text-anchor=\"middle\">${esc(label)}</text></g>\n"
             if( diffLegend && status != 'eq' )
-                svg << "      <text class=\"dag-elbl ${status}\" x=\"${cx}\" y=\"${p[1] + DAG_NODE_H + 13}\" text-anchor=\"middle\">${status == 'add' ? 'B only' : 'A only'}</text>\n"
+                svg << "      <text class=\"dag-elbl ${status}\" x=\"${cx}\" y=\"${p[1] - 6}\" text-anchor=\"middle\">${status == 'add' ? 'B only' : 'A only'}</text>\n"
         }
         svg << '    </svg>\n'
         if( diffLegend ) {
@@ -1725,8 +1715,8 @@ ${body}      </div>
         final shown = diff.tasks.findAll { TaskDiff td -> td.kind != Kind.UNCHANGED }
         final same = diff.tasks.findAll { TaskDiff td -> td.kind == Kind.UNCHANGED }
         sb << '<section id="tasks" class="section">\n'
-        final about = 'Every task, matched across the two runs by process and tag. Click a row to see its resource use, the fields that changed, and a diff of its script or container. ' +
-                (diff.showObvious ? '' : 'Showing meaningful differences only: fields that always change between runs (run name, session id, work dir, timing and resource usage) are shown for context but not flagged. Re-run with <code>--verbose</code> to diff them too.')
+        final about = '<ul><li>Tasks are matched by process and tag.</li><li>Click a row to see resource use, changed fields and script or container diffs.</li>' +
+                (diff.showObvious ? '' : '<li>Fields that always change (work dir, timing, resources) are not flagged. Use <code>--verbose</code> to flag them.</li>') + '</ul>'
         sb << heading('Tasks', total ? "${total} differ" : null, about, true)
         if( shown ) {
             sb << '  <div class="tlist">\n'
@@ -2094,14 +2084,14 @@ html[data-theme="light"] .theme-toggle .ti-light{display:inline}
 .sidenav a:hover{background:var(--panel2)}
 .sidenav a.active{background:var(--panel2);border-left-color:var(--txt);font-weight:700}
 .sidenav a.same{color:var(--muted);font-weight:400;padding-top:4px;padding-bottom:4px;font-size:13px}
-.sidenav a .nav-count{display:inline-flex;align-items:center;gap:4px;flex:none;font:600 12.5px var(--mono);color:var(--warn)}
+.sidenav a .nav-count{display:inline-flex;align-items:center;justify-content:flex-start;gap:5px;flex:none;width:40px;font:600 12.5px var(--mono);color:var(--warn)}
 .warn-ico{flex:none}
 .main{flex:1;min-width:0;display:flex;flex-direction:column}
 .wrap{width:100%;max-width:1180px;padding:28px 36px 20px;flex:1}
-.section{margin:0 0 56px;scroll-margin-top:calc(var(--top) + 12px)}
-.sec-head{display:flex;align-items:baseline;justify-content:space-between;gap:16px;flex-wrap:wrap;margin:0 0 14px;padding-top:6px;border-top:1px solid var(--line)}
-.sec-head h2{font-size:26px;font-weight:800;line-height:1.15;margin:16px 0 0;display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
-.h-count{font:500 14px var(--mono);color:var(--muted);letter-spacing:0}
+.section{margin:0 0 168px;scroll-margin-top:calc(var(--top) + 12px)}
+.sec-head{display:flex;align-items:baseline;justify-content:space-between;gap:16px;flex-wrap:wrap;margin:0 0 24px}
+.sec-head h2{font-size:52px;font-weight:800;line-height:1.05;letter-spacing:-.01em;margin:0;display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+.h-count{font:500 20px var(--mono);color:var(--muted);letter-spacing:0}
 .sec-tools{display:flex;align-items:center;gap:10px;margin-left:auto}
 .about-btn{cursor:pointer;font:500 13px var(--sans);color:var(--muted);background:none;border:1px solid var(--line);border-radius:6px;height:30px;padding:0 10px;display:inline-flex;align-items:center;gap:6px}
 .about-btn:hover,.about-btn[aria-expanded="true"]{color:var(--txt);border-color:var(--line2)}
@@ -2112,6 +2102,8 @@ html[data-theme="light"] .theme-toggle .ti-light{display:inline}
 .about-in{overflow:hidden;min-height:0}
 .about-box{margin:0 0 16px;padding:12px 16px;border:1px solid var(--line);border-radius:var(--radius);background:var(--bg2);color:var(--muted);font-size:14px;line-height:1.6}
 .about-box a{color:var(--txt)}
+.about-box ul{margin:0;padding-left:18px}
+.about-box li{margin:2px 0}
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:6px;overflow:hidden;height:30px}
 .seg-btn{cursor:pointer;font:500 13px var(--sans);color:var(--muted);background:var(--panel);border:none;padding:0 10px}
 .seg-btn+.seg-btn{border-left:1px solid var(--line)}
@@ -2119,17 +2111,15 @@ html[data-theme="light"] .theme-toggle .ti-light{display:inline}
 html[data-diff="inline"] .seg-btn[data-layout="inline"],html[data-diff="split"] .seg-btn[data-layout="split"]{background:var(--panel2);color:var(--txt);font-weight:600}
 .sub-h{font-size:17px;font-weight:800;margin:26px 0 10px}
 /* hero */
-.hero{display:flex;align-items:flex-start;justify-content:space-between;gap:30px;margin:4px 0 14px}
+.hero{display:flex;align-items:center;justify-content:space-between;gap:30px;margin:4px 0 32px}
 .hero-text{min-width:0;flex:1}
-.eyebrow{font:600 12px var(--sans);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin-bottom:6px}
-.takehome{font-size:44px;font-weight:800;line-height:1.05;margin:0 0 10px}
-.verdict-line{margin:0;font-weight:600;font-size:19px;line-height:1.4;max-width:62ch}
-.verdict-sub{margin:6px 0 0;color:var(--muted);font-size:14px}
-.hero-logo{flex:none;padding-top:8px}
+.takehome{font-size:52px;font-weight:800;line-height:1.05;margin:0;display:flex;align-items:center;gap:16px}
+.h-ico.warn{color:var(--warn)}
+.h-ico.ok{color:var(--ok)}
+.fact-note{margin-left:10px}
+.hero-logo{flex:none}
 .hero-mark .nf-icon{width:40px;height:40px;flex:none}
 .hero-mark .nfdl{display:block;height:40px;width:auto;color:var(--txt)}
-.intro{font-size:14.5px;line-height:1.6;margin:0 0 20px;max-width:none}
-.intro p{margin:0 0 6px}
 /* run cards */
 .runs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--panel);margin-bottom:18px}
 .run-chip{padding:14px 20px 16px;min-width:0}
@@ -2284,7 +2274,11 @@ td.mono,th.mono,td.val{font-size:13px;font-family:var(--mono)}
 html[data-diff="split"] .dv-inline{display:none}
 html[data-diff="split"] .dv-split{display:block}
 .sr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
-.sr>.cl:first-child{border-right:1px solid var(--line)}
+.sr>.cl:first-child,.sp>.sp-col:first-child{border-right:1px solid var(--line)}
+.sp-col{overflow-x:auto;min-width:0}
+.sp-in{min-width:max-content}
+.sp .cl .lt{white-space:pre;overflow-wrap:normal}
+.cl .lt:empty::before{content:"\200b"}
 .sr-head{font:600 12px var(--sans);color:var(--muted);border-bottom:1px solid var(--line);margin-top:-4px;margin-bottom:4px}
 .sr-head>div{padding:6px 12px;display:flex;align-items:center;gap:6px}
 .sr-head>div:first-child{border-right:1px solid var(--line)}
@@ -2359,10 +2353,11 @@ html:not([data-theme="light"]) .rp-tri{fill:var(--bg)}
   .wrap{padding:16px}
   .hero{flex-direction:column-reverse;gap:10px}
   .hero-mark .nf-icon,.hero-mark .nfdl{height:30px;width:auto}
-  .takehome{font-size:32px}
+  .takehome{font-size:34px;gap:10px}
   .runs{grid-template-columns:minmax(0,1fr)}
   .run-chip.run-b{border-left:none;border-top:4px solid var(--b)}
-  .sec-head h2{font-size:22px}
+  .sec-head h2{font-size:36px}
+  .section{margin-bottom:96px}
   /* Tables become one card per row: the row's name on top, then one
      "label  value" line per column (labels are copied from the header by JS). */
   table,thead,tbody,tr,th,td{display:block;width:auto}
@@ -2516,10 +2511,14 @@ document.addEventListener('keydown', function(e){
   var ticking = false;
   function spy(){
     ticking = false;
-    var cur = 0;
+    // The nav lists sections with no differences last, so pick by page
+    // position: the section whose top is the latest one above the line.
+    var cur = 0, best = -Infinity;
     ids.forEach(function(sid, i){
       var sec = document.getElementById(sid);
-      if(sec && sec.getBoundingClientRect().top <= 110) cur = i;
+      if(!sec) return;
+      var t = sec.getBoundingClientRect().top;
+      if(t <= 110 && t > best){ best = t; cur = i; }
     });
     if(window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4){
       // At the very bottom, the last section is the one being read.

@@ -36,10 +36,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   processes hidden behind a button) and a "what changed" table. Sidebar counts
   are amber with a warning sign. Every "About" note sits behind a button beside
   its heading and opens smoothly.
-- **Word-level diffs, inline or side by side.** Config, task scripts and
-  containers, outputs and logs share one diff view with an Inline / Side by
-  side switch (remembered between visits; inline on phones) and highlight the
-  changed words within each line; wrapped lines stay right of the gutter.
+- **Word-level diffs, unified or split.** Config, task scripts and
+  containers, outputs and logs share one diff view with a Unified / Split
+  switch (remembered between visits; unified on phones) and highlight the
+  changed words within each line. Unified lines wrap and stay right of the
+  gutter; split lines do not wrap, and each side scrolls sideways.
+- **Shorter, plainer text.** The summary opens with just the verdict and an
+  icon; the explanatory paragraphs are gone. Section headings are larger with
+  more space between sections, and each "About" note is a short bullet list.
 - **Lists instead of panels.** Tasks, outputs and logs are tables whose rows
   expand to show details; nothing is expanded by default, identical items are
   in a collapsed group at the end (the "hide unchanged" checkbox is gone), and

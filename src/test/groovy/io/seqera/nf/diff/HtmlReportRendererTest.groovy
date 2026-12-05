@@ -364,10 +364,10 @@ class HtmlReportRendererTest extends Specification {
         def b = [task(process: 'FOO', name: 'FOO (1)', display: [status: 'COMPLETED', realtime: '99s', workdir: '/w/b'])]
 
         expect: 'default mode explains the meaningful-only filtering'
-        render(a, b, false).contains('meaningful differences only')
+        render(a, b, false).contains('Fields that always change')
 
         and: 'verbose mode drops the note and flags the change'
-        !render(a, b, true).contains('meaningful differences only')
+        !render(a, b, true).contains('Fields that always change')
     }
 
     // ------------------------------------------------------------------ dag
