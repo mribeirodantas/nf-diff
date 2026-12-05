@@ -14,7 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   with flat, hairline surfaces, Mona Sans for text and Monaspace Argon for
   data. The report loads these fonts from Google Fonts and jsDelivr — its only
   network requests — and falls back to system fonts offline. The new wordmark
-  — "nf-diff" cut once and slipped apart — heads the report, the docs site and
+  — a plain single-colour "nf±diff" — heads the report, the docs site and
   the README, and a matching favicon is embedded in the report. The header
   toggles use icons instead of emoji, and the report no longer embeds a
   background photo.
