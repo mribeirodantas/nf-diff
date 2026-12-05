@@ -1,6 +1,6 @@
 /* nf-diff design system: "Unified" (light) and "Phosphor" (dark).
    Type: Mona Sans for text, a semi-condensed cut for headings, Monaspace Argon
-   for code. Run A / Run B are red / green like the two halves of the logo;
+   for code. Run A / Run B are red / green;
    indigo marks structure (links, accents). */
 :root {
   --sl-font: 'Mona Sans Variable', 'Mona Sans', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;

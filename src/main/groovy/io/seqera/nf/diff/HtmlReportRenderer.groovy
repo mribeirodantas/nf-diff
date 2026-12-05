@@ -1965,7 +1965,7 @@ ${body}      </div>
         return CSS
     }
 
-    // The nf-diff wordmark (animated SVG, outlined paths so it needs no web
+    // The nf-diff wordmark (single-colour SVG, outlined paths so it needs no web
     // font) and the Nextflow icon are bundled resources, inlined so the report
     // stays a single self-contained file. Returns null if the resource is missing.
     private static String resourceText(String name) {
@@ -2067,8 +2067,8 @@ mark.mb{background:var(--b2);color:var(--b-ink)}
   background:var(--bg);border-bottom:1px solid var(--line)}
 .brand{display:flex;align-items:center;text-decoration:none;justify-self:start}
 .brand-mark,.hero-mark{display:inline-flex;align-items:center;gap:10px}
-.brand-mark .nf-icon{width:24px;height:24px;flex:none}
-.brand-mark .nfdl{display:block;height:24px;width:auto}
+.brand-mark .nf-icon{width:22px;height:22px;flex:none}
+.brand-mark .nfdl{display:block;height:22px;width:auto;color:var(--txt)}
 .runkey{display:flex;align-items:center;gap:6px;font-size:13.5px;min-width:0;justify-self:center}
 .runkey .rk-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:22ch}
 .runkey .arrow{color:var(--muted);margin:0 2px}
@@ -2126,8 +2126,8 @@ html[data-diff="inline"] .seg-btn[data-layout="inline"],html[data-diff="split"] 
 .verdict-line{margin:0;font-weight:600;font-size:19px;line-height:1.4;max-width:62ch}
 .verdict-sub{margin:6px 0 0;color:var(--muted);font-size:14px}
 .hero-logo{flex:none;padding-top:8px}
-.hero-mark .nf-icon{width:56px;height:56px}
-.hero-mark .nfdl{display:block;height:56px;width:auto}
+.hero-mark .nf-icon{width:40px;height:40px;flex:none}
+.hero-mark .nfdl{display:block;height:40px;width:auto;color:var(--txt)}
 .intro{font-size:14.5px;line-height:1.6;margin:0 0 20px;max-width:none}
 .intro p{margin:0 0 6px}
 /* run cards */
@@ -2358,7 +2358,7 @@ html:not([data-theme="light"]) .rp-tri{fill:var(--bg)}
   .sidenav a{padding:10px 12px}
   .wrap{padding:16px}
   .hero{flex-direction:column-reverse;gap:10px}
-  .hero-mark .nf-icon,.hero-mark .nfdl{height:36px;width:auto}
+  .hero-mark .nf-icon,.hero-mark .nfdl{height:30px;width:auto}
   .takehome{font-size:32px}
   .runs{grid-template-columns:minmax(0,1fr)}
   .run-chip.run-b{border-left:none;border-top:4px solid var(--b)}
