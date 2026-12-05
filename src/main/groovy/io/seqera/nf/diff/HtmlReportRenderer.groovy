@@ -1956,6 +1956,9 @@ strong{font-weight:700}
 .rt{display:inline-flex;align-items:center;justify-content:center;flex:none;width:18px;height:18px;border-radius:4px;
   font:700 11px/1 var(--mono);color:var(--bg);vertical-align:baseline;font-style:normal;margin:0 1px}
 .rt.a{background:var(--a)} .rt.b{background:var(--b)}
+/* In running text, centre the badge on the capital height rather than the
+   x-height (its letter is a capital, so x-height centring reads as low). */
+p .rt,td .rt,th .rt,li .rt,.task-sum .rt,.rp-legend .rt,.fold-line .rt{position:relative;top:-.12em}
 mark{background:none;color:inherit;border-radius:3px;padding:0 2px}
 mark.ma{background:var(--a2);color:var(--a-ink)}
 mark.mb{background:var(--b2);color:var(--b-ink)}
