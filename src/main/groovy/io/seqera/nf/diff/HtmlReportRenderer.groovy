@@ -2094,6 +2094,7 @@ thead th{color:var(--muted);font-size:11.5px;font-weight:600;letter-spacing:.05e
 thead th.run-th{text-transform:none;letter-spacing:0;font-size:12.5px}
 thead th .rn{font-family:var(--mono);color:var(--txt);font-weight:500}
 thead th.narrow{width:56px}
+td>.cell-label{display:none}
 tbody tr:last-child th,tbody tr:last-child td{border-bottom:none}
 table.kv th{width:200px;font-weight:600;font-family:var(--mono);font-size:13px}
 td.mono,th.mono,td.val{font-size:13px;font-family:var(--mono)}
@@ -2221,8 +2222,20 @@ html:not([data-theme="light"]) .rp-tri{fill:var(--bg)}
   .hero{padding:16px 16px 4px}
   .runs{grid-template-columns:minmax(0,1fr)}
   .run-chip.run-b{border-left:none;border-top:4px solid var(--b)}
-  th,td{padding:8px 10px;font-size:13px}
-  table.kv th{width:34%}
+  /* Tables become one card per row: the row's name on top, then one
+     "label  value" line per column (labels are copied from the header by JS). */
+  table,thead,tbody,tr,th,td{display:block;width:auto}
+  table thead{display:none}
+  tbody tr{padding:10px 14px;border-bottom:1px solid var(--line)}
+  tbody tr:last-child{border-bottom:none}
+  th,td,table.kv th{width:auto;padding:0;border-bottom:none;font-size:13px;overflow-wrap:break-word}
+  tbody th{margin-bottom:4px}
+  td{padding:2px 0}
+  td.has-label{display:grid;grid-template-columns:minmax(84px,32%) minmax(0,1fr);gap:10px;align-items:baseline}
+  td>.cell-label{display:block;color:var(--muted);font:500 12px var(--sans);overflow-wrap:break-word}
+  td>.cell-label .rt{top:0}
+  td>.cell-val{min-width:0;overflow-wrap:anywhere}
+  table.changes td.go{text-align:left;width:auto}
   .tasks-head{flex-wrap:wrap}
   .task-hdr{flex-wrap:wrap;gap:6px 10px;padding:10px 12px}
   .task-proc{margin-left:0;flex-basis:100%}
@@ -2233,6 +2246,37 @@ html:not([data-theme="light"]) .rp-tri{fill:var(--bg)}
 
     private static final String JS = '''
 function toggleTask(hdr){ hdr.parentElement.classList.toggle('open'); }
+// Give every table cell a copy of its column header (shown only on narrow
+// screens, where each row is laid out as a card of "label  value" lines).
+(function(){
+  document.querySelectorAll('table').forEach(function(t){
+    var head = t.tHead && t.tHead.rows[0];
+    if(!head) return;
+    var labels = [];
+    Array.prototype.forEach.call(head.cells, function(c){
+      for(var i = 0; i < (c.colSpan || 1); i++) labels.push(c.innerHTML.trim());
+    });
+    Array.prototype.forEach.call(t.tBodies, function(tb){
+      Array.prototype.forEach.call(tb.rows, function(row){
+        var col = 0;
+        Array.prototype.forEach.call(row.cells, function(cell){
+          var span = cell.colSpan || 1, label = labels[col];
+          col += span;
+          if(cell.tagName !== 'TD' || span > 1 || !label) return;
+          var val = document.createElement('span');
+          val.className = 'cell-val';
+          while(cell.firstChild) val.appendChild(cell.firstChild);
+          var lab = document.createElement('span');
+          lab.className = 'cell-label';
+          lab.setAttribute('aria-hidden', 'true');
+          lab.innerHTML = label;
+          cell.appendChild(lab); cell.appendChild(val);
+          cell.classList.add('has-label');
+        });
+      });
+    });
+  });
+})();
 // theme toggle (initial theme already applied by the inline <head> script)
 (function(){
   var root = document.documentElement, KEY = 'nf-diff-theme';
