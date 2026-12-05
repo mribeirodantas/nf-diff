@@ -34,6 +34,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Software are merged into one table with short tool names; the config section
   defaults to per-key change cards; failures show the last stderr line; and
   each section's background note sits behind an "About this section" toggle.
+- **Mobile layout.** On narrow screens the section nav moves behind a menu
+  button in the top bar, every section is shown one after another, and the
+  menu jumps to a section (and highlights the one being read).
 - **Performance plot shows direction.** The diverging-bar chart is replaced by
   one plot per metric: an arrow from the Run A value to the Run B value on a
   shared log scale, grouped by process, with the label beside B giving the

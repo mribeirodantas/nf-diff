@@ -135,6 +135,8 @@ class HtmlReportRenderer {
         sb << '  ' << verdict << '\n'
         sb << '  <button class="theme-toggle" id="theme-toggle" type="button" title="Toggle light/dark theme" aria-label="Toggle light/dark theme">'
         sb << '<span class="ti-dark">' << ICON_SUN << '</span><span class="ti-light">' << ICON_MOON << '</span></button>\n'
+        // Narrow screens only: opens the section menu (the sidebar becomes a dropdown).
+        sb << '  <button class="menu-toggle" id="menu-toggle" type="button" aria-controls="nav" aria-expanded="false" aria-label="Sections">' << ICON_MENU << '</button>\n'
         sb << '</header>\n'
     }
 
@@ -1172,13 +1174,11 @@ ${body}    </div>
     // ------------------------------------------------------------ efficiency
 
     private void renderEfficiency(StringBuilder sb, DiffResult diff) {
+        // No nav entry without data, so no section either (it would only show on mobile).
+        if( !diff.hasEfficiency() )
+            return
         sb << '<section id="efficiency" class="section">\n'
         sb << '  <h2>Resource efficiency</h2>\n'
-        if( !diff.hasEfficiency() ) {
-            sb << '  <p class="mode-note">No CPU/memory usage metrics were recorded in either run cache.</p>\n'
-            sb << '</section>\n'
-            return
-        }
         sb << '  <table class="proc">\n'
         sb << "    <thead><tr><th>Process</th><th>CPU eff. ${tag('a')}</th><th>CPU eff. ${tag('b')}</th><th>CPU</th>"
         sb << "<th>Mem eff. ${tag('a')}</th><th>Mem eff. ${tag('b')}</th><th>Mem</th></tr></thead>\n  <tbody>\n"
@@ -1906,6 +1906,7 @@ ${body}    </div>
     // Stroke icons for the theme toggle (inherit currentColor). It shows the
     // theme it switches to: a sun in dark mode, a moon in light.
     private static final String ICON_SUN = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>'
+    private static final String ICON_MENU = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>'
     private static final String ICON_MOON = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>'
 
     private static final String CSS = '''
@@ -1969,7 +1970,9 @@ mark.mb{background:var(--b2);color:var(--b-ink)}
 .verdict.same{border-style:dashed;border-color:var(--line2);color:var(--muted)}
 .theme-toggle{display:inline-grid;place-items:center;flex:none;width:36px;height:36px;border-radius:6px;cursor:pointer;line-height:1;
   background:var(--panel);border:1px solid var(--line);color:var(--txt)}
-.theme-toggle:hover{border-color:var(--txt)}
+.theme-toggle:hover,.menu-toggle:hover{border-color:var(--txt)}
+.menu-toggle{display:none;place-items:center;flex:none;width:36px;height:36px;border-radius:6px;cursor:pointer;
+  background:var(--panel);border:1px solid var(--line);color:var(--txt)}
 .theme-toggle svg{display:block}
 .theme-toggle .ti-light{display:none}
 html[data-theme="light"] .theme-toggle .ti-dark{display:none}
@@ -2197,10 +2200,15 @@ html:not([data-theme="light"]) .rp-tri{fill:var(--bg)}
   .topbar{gap:10px;padding:0 12px}
   .runkey{display:none}
   .layout{flex-direction:column;align-items:stretch}
-  .sidenav{position:sticky;top:56px;z-index:10;flex:none;width:100%;flex-direction:row;gap:4px;max-height:none;
-    overflow-x:auto;overflow-y:hidden;padding:8px 16px;border-right:none;border-bottom:1px solid var(--line);background:var(--bg)}
-  .sidenav-title{display:none}
-  .sidenav a{white-space:nowrap;border-left:none}
+  .menu-toggle{display:inline-grid}
+  /* The sidebar becomes a dropdown under the top bar, opened by the menu button. */
+  .sidenav{display:none;position:fixed;top:56px;left:0;right:0;z-index:25;max-height:calc(100vh - 56px);overflow-y:auto;
+    padding:10px 12px 14px;border-right:none;border-bottom:1px solid var(--line);background:var(--bg);box-shadow:0 12px 24px var(--shadow)}
+  html.nav-open .sidenav{display:flex}
+  .sidenav a{padding:10px 12px}
+  /* Every section is shown, one after another; the menu jumps between them. */
+  .section,.section.is-active{display:block;scroll-margin-top:68px;margin-bottom:40px}
+  .pager{display:none}
   .wrap{margin:0;padding:16px}
   .hero{padding:16px 16px 4px}
   .runs{grid-template-columns:minmax(0,1fr)}
@@ -2242,13 +2250,26 @@ function toggleTask(hdr){ hdr.parentElement.classList.toggle('open'); }
   var links = Array.prototype.slice.call(document.querySelectorAll('.sidenav a'));
   var ids = links.map(function(a){ return a.getAttribute('href').slice(1); });
   var prev = document.getElementById('pager-prev');
+  // On narrow screens every section is shown and the nav scrolls to it.
+  var narrow = window.matchMedia ? matchMedia('(max-width:820px)') : { matches: false };
+  var root = document.documentElement;
+  var menu = document.getElementById('menu-toggle');
+  function setMenu(open){
+    root.classList.toggle('nav-open', open);
+    if(menu) menu.setAttribute('aria-expanded', open ? 'true' : 'false');
+  }
+  if(menu) menu.addEventListener('click', function(){ setMenu(!root.classList.contains('nav-open')); });
+  document.addEventListener('keydown', function(e){ if(e.key === 'Escape') setMenu(false); });
+  document.addEventListener('click', function(e){
+    if(root.classList.contains('nav-open') && !e.target.closest('.sidenav') && !e.target.closest('#menu-toggle')) setMenu(false);
+  });
   var next = document.getElementById('pager-next');
   function labelFor(id){
     var a = links[ids.indexOf(id)];
     var l = a ? a.querySelector('.nav-label') : null;
     return l ? l.textContent.trim() : '';
   }
-  function show(id, push){
+  function show(id, push, jump){
     var idx = ids.indexOf(id);
     if(idx < 0){ idx = 0; id = ids[0]; }
     ids.forEach(function(sid){
@@ -2269,16 +2290,22 @@ function toggleTask(hdr){ hdr.parentElement.classList.toggle('open'); }
     if(push && ('history' in window)){
       try{ history.replaceState(null, '', '#' + id); }catch(e){ location.hash = id; }
     }
-    window.scrollTo(0, 0);
+    if(narrow.matches){
+      setMenu(false);
+      var target = document.getElementById(id);
+      if(jump && target) target.scrollIntoView({ block: 'start' });
+    } else {
+      window.scrollTo(0, 0);
+    }
   }
   links.forEach(function(a){
-    a.addEventListener('click', function(e){ e.preventDefault(); show(a.getAttribute('href').slice(1), true); });
+    a.addEventListener('click', function(e){ e.preventDefault(); show(a.getAttribute('href').slice(1), true, true); });
   });
   // In-page links (e.g. the summary's "view" links) switch section too.
   document.querySelectorAll('main a[href^="#"]').forEach(function(a){
     a.addEventListener('click', function(e){
       var id = a.getAttribute('href').slice(1);
-      if(ids.indexOf(id) >= 0){ e.preventDefault(); show(id, true); }
+      if(ids.indexOf(id) >= 0){ e.preventDefault(); show(id, true, true); }
     });
   });
   if(prev) prev.addEventListener('click', function(){
@@ -2291,8 +2318,26 @@ function toggleTask(hdr){ hdr.parentElement.classList.toggle('open'); }
     var active = document.querySelector('.sidenav a.active');
     return active ? active.getAttribute('href').slice(1) : ids[0];
   }
-  window.addEventListener('hashchange', function(){ show(location.hash.slice(1), false); });
-  show((location.hash && ids.indexOf(location.hash.slice(1)) >= 0) ? location.hash.slice(1) : ids[0], false);
+  window.addEventListener('hashchange', function(){ show(location.hash.slice(1), false, true); });
+  var initial = (location.hash && ids.indexOf(location.hash.slice(1)) >= 0) ? location.hash.slice(1) : null;
+  show(initial || ids[0], false, !!initial);
+  // Narrow screens: keep the menu's highlight on the section being read.
+  var ticking = false;
+  window.addEventListener('scroll', function(){
+    if(!narrow.matches || ticking) return;
+    ticking = true;
+    requestAnimationFrame(function(){
+      ticking = false;
+      var cur = 0;
+      ids.forEach(function(sid, i){
+        var sec = document.getElementById(sid);
+        if(sec && sec.getBoundingClientRect().top <= 90) cur = i;
+      });
+      links.forEach(function(l, i){ l.classList.toggle('active', i === cur); });
+    });
+  }, { passive: true });
+  // Moving between narrow and wide layouts: return to the top of the current page.
+  if(narrow.addEventListener) narrow.addEventListener('change', function(){ setMenu(false); show(currentId(), false, narrow.matches); });
 })();
 // Generic tabsets: switch panels within a .tabset by matching data-tab values.
 // Used by the DAG section (Changes / Run A / Run B) and the resolved-config
