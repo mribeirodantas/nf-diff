@@ -158,8 +158,6 @@ class HtmlReportRenderer {
         sb << "${tag('a')}<span class=\"mono rk-name\">${esc(nameA)}</span><span class=\"arrow\">&rarr;</span>${tag('b')}<span class=\"mono rk-name\">${esc(nameB)}</span>"
         sb << "<span class=\"verdict ${vcls}\" title=\"Comparison result\">${esc(shortVerdict(diff))}</span></div>\n"
         sb << '  <div class="tb-actions">\n'
-        sb << '  <button class="theme-toggle" id="theme-toggle" type="button" title="Toggle light/dark theme" aria-label="Toggle light/dark theme">'
-        sb << '<span class="ti-dark">' << ICON_SUN << '</span><span class="ti-light">' << ICON_MOON << '</span></button>\n'
         // Narrow screens only: opens the section menu (the sidebar becomes a dropdown).
         sb << '  <button class="menu-toggle" id="menu-toggle" type="button" aria-controls="nav" aria-expanded="false" aria-label="Sections">' << ICON_MENU << '</button>\n'
         sb << '  </div>\n'
@@ -221,7 +219,7 @@ ${details}      </dl>
     }
 
     private static String fact(String label, String html) {
-        return "        <div class=\"run-fact\"><dt>${label}</dt><dd>${html}</dd></div>\n".toString()
+        return "        <div class=\"run-fact\" data-row=\"${label}\"><dt>${label}</dt><dd>${html}</dd></div>\n".toString()
     }
 
     /** A neutral "▲ 3 more" / "▼ 2 fewer" pill comparing B's count to A's. */
@@ -291,6 +289,8 @@ ${details}      </dl>
             sb << '  <div class="sidenav-title">No differences</div>\n'
             same.each { NavItem n -> navLink(sb, "#${n.id}", n.label, null, false, true) }
         }
+        sb << '  <div class="nav-foot"><button class="theme-switch" id="theme-toggle" type="button" role="switch" aria-checked="false" aria-label="Dark theme" title="Light / dark theme">'
+        sb << '<span class="ts-ico ts-sun">' << ICON_SUN << '</span><span class="ts-track"><span class="ts-knob"></span></span><span class="ts-ico ts-moon">' << ICON_MOON << '</span></button></div>\n'
         sb << '</nav>\n'
     }
 
@@ -834,8 +834,26 @@ ${body}    </div>
         // its own (a config key's position in the run's resolved config).
         int ca = 0
         int cb = 0
+        // GitHub-style "@@ -a,n +b,m @@" headers, worked out in a first pass;
+        // shown when there are several hunks or the first starts past line 1.
+        final headers = new ArrayList<String>()
+        int pa = 0
+        int pb = 0
+        hunks.each { List<LineDiff.Op> ops ->
+            int sa = 0, sb = 0, na = 0, nb = 0
+            ops.each { LineDiff.Op op ->
+                if( op.type != LineDiff.Type.INSERT ) { pa = op.lineA ?: pa + 1; if( !sa ) sa = pa; na++ }
+                if( op.type != LineDiff.Type.DELETE ) { pb = op.lineB ?: pb + 1; if( !sb ) sb = pb; nb++ }
+            }
+            headers << "@@ -${sa ?: pa},${na} +${sb ?: pb},${nb} @@".toString()
+        }
+        final firstAt = hunks ? (hunks[0].find { LineDiff.Op op -> op.lineA || op.lineB }) : null
+        final showHeaders = hunks.size() > 1 || (firstAt != null && (firstAt.lineA > 1 || firstAt.lineB > 1))
         hunks.eachWithIndex { List<LineDiff.Op> ops, int hi ->
-            if( hi > 0 ) { uni << '<div class="hunk-sep"></div>'; left << '<div class="hunk-sep"></div>'; right << '<div class="hunk-sep"></div>' }
+            if( showHeaders ) {
+                final hh = "<div class=\"hunk-sep\">${esc(headers[hi])}</div>"
+                uni << hh; left << hh; right << '<div class="hunk-sep"></div>'
+            }
             int i = 0
             while( i < ops.size() ) {
                 final op = ops[i]
@@ -2111,14 +2129,20 @@ mark.mb{background:var(--b2);color:var(--b-ink)}
   font:600 12.5px var(--sans);white-space:nowrap;border:1px solid var(--line2);color:var(--txt);background:var(--panel2)}
 .verdict.same{color:var(--muted)}
 .tb-actions{display:flex;gap:8px;justify-self:end}
-.theme-toggle,.menu-toggle{display:inline-grid;place-items:center;flex:none;width:36px;height:36px;border-radius:6px;cursor:pointer;line-height:1;
+.menu-toggle{display:inline-grid;place-items:center;flex:none;width:36px;height:36px;border-radius:6px;cursor:pointer;line-height:1;
   background:var(--panel);border:1px solid var(--line);color:var(--txt)}
-.theme-toggle:hover,.menu-toggle:hover{border-color:var(--txt)}
+.menu-toggle:hover{border-color:var(--txt)}
 .menu-toggle{display:none}
-.theme-toggle svg{display:block}
-.theme-toggle .ti-light{display:none}
-html[data-theme="light"] .theme-toggle .ti-dark{display:none}
-html[data-theme="light"] .theme-toggle .ti-light{display:inline}
+.nav-foot{margin-top:auto;padding:14px 12px 4px;border-top:1px solid var(--line)}
+.theme-switch{display:inline-flex;align-items:center;gap:8px;background:none;border:0;padding:4px;cursor:pointer;color:var(--muted)}
+.ts-ico{display:inline-flex}
+.ts-ico svg{width:16px;height:16px;display:block}
+.ts-track{position:relative;width:36px;height:20px;border-radius:10px;background:var(--line2);transition:background .2s}
+.ts-knob{position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:var(--panel);box-shadow:0 1px 2px rgba(0,0,0,.3);transition:transform .2s ease}
+html[data-theme="dark"] .ts-knob{transform:translateX(16px)}
+html[data-theme="dark"] .ts-track{background:var(--muted)}
+html[data-theme="light"] .ts-sun,html[data-theme="dark"] .ts-moon{color:var(--txt)}
+.theme-switch:focus-visible{outline:2px solid var(--txt);outline-offset:2px;border-radius:6px}
 /* layout: full-height sticky nav flush left, content to its right */
 .layout{display:flex;align-items:stretch;min-height:calc(100vh - var(--top))}
 .sidenav{position:sticky;top:var(--top);align-self:flex-start;flex:0 0 var(--nav);height:calc(100vh - var(--top));display:flex;flex-direction:column;gap:1px;
@@ -2175,8 +2199,9 @@ html[data-diff="inline"] .seg-btn[data-layout="inline"],html[data-diff="split"] 
 .run-role{font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
 .run-head .pill{margin-left:auto}
 .run-sub{color:var(--muted);font-size:12px;margin-top:2px}
-.run-facts{display:grid;grid-template-columns:auto 1fr;gap:4px 16px;margin:10px 0 0}
-.run-fact{display:contents}
+.run-facts{margin:10px -20px 0}
+.run-fact{display:grid;grid-template-columns:136px minmax(0,1fr);gap:16px;padding:2px 20px;align-items:baseline;min-height:26px;box-sizing:border-box}
+.run-fact.hl{background:var(--panel2)}
 .run-fact dt{color:var(--muted);font-size:13px}
 .run-fact dd{margin:0;font-size:13.5px;color:var(--txt);min-width:0;overflow-wrap:anywhere}
 .run-fact-path{color:var(--muted);font-size:11.5px;word-break:break-all;margin-top:2px;font-family:var(--mono)}
@@ -2349,9 +2374,8 @@ html[data-diff="split"] .dv-split{display:block}
 .cl.del mark{background:var(--a3);color:inherit;padding:0;border-radius:2px}
 .cl.ins mark{background:var(--b3);color:inherit;padding:0;border-radius:2px}
 .cl.eq{color:var(--muted)}
-.cl.empty{background:repeating-linear-gradient(135deg,transparent 0 6px,var(--line) 6px 7px)}
-.hunk-sep{height:20px;line-height:20px;background:var(--bg2);color:var(--muted);border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding-left:.8em;font-size:11px;user-select:none}
-.hunk-sep::before{content:"⋯"}
+.cl.empty{background:var(--bg2)}
+.hunk-sep{height:24px;line-height:24px;background:var(--panel2);color:var(--muted);padding-left:1em;font-size:12px;white-space:pre;user-select:none}
 .diff-empty{color:var(--muted);font-size:13px;padding:12px}
 .log-file{margin:12px 0 4px;font-size:13px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .dv-switch{margin-left:auto}
@@ -2516,12 +2540,34 @@ document.addEventListener('click', function(e){
   var root = document.documentElement, KEY = 'nf-diff-theme';
   var btn = document.getElementById('theme-toggle');
   if(!btn) return;
+  function sync(){ btn.setAttribute('aria-checked', root.getAttribute('data-theme') === 'dark' ? 'true' : 'false'); }
+  sync();
   btn.addEventListener('click', function(){
     var next = root.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
     root.setAttribute('data-theme', next);
     try{ localStorage.setItem(KEY, next); }catch(e){}
+    sync();
   });
 })();
+// Run cards: hovering a fact highlights the same row in both cards.
+(function(){
+  var runs = document.querySelector('.runs');
+  if(!runs) return;
+  function mark(row, on){
+    if(!row) return;
+    runs.querySelectorAll('.run-fact[data-row="' + row.getAttribute('data-row') + '"]').forEach(function(r){ r.classList.toggle('hl', on); });
+  }
+  runs.addEventListener('mouseover', function(e){ mark(e.target.closest('.run-fact'), true); });
+  runs.addEventListener('mouseout', function(e){ mark(e.target.closest('.run-fact'), false); });
+})();
+// Links to the summary go to the very top of the page.
+document.addEventListener('click', function(e){
+  var a = e.target.closest && e.target.closest('a[href="#summary"]');
+  if(!a) return;
+  e.preventDefault();
+  window.scrollTo({top: 0, behavior: 'smooth'});
+  history.replaceState(null, '', '#summary');
+});
 // Diff layout switch: inline or side by side, for every diff on the page.
 (function(){
   var root = document.documentElement;
