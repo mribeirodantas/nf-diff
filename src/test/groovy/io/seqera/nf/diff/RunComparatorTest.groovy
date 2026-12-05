@@ -617,7 +617,7 @@ class RunComparatorTest extends Specification {
         html.contains('nf-diff')
         html.contains('class="topbar"')
         html.contains('<style>')
-        html.contains('code-diff')      // script diff rendered
+        html.contains('class="dv-inline code"')      // script diff rendered
         !html.contains('<script src')   // no external scripts
     }
 

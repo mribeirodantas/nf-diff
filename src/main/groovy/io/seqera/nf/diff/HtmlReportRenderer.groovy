@@ -16,6 +16,9 @@
 
 package io.seqera.nf.diff
 
+import java.util.regex.Matcher
+import java.util.regex.Pattern
+
 import groovy.transform.CompileStatic
 import io.seqera.nf.diff.DiffResult.FieldDiff
 import io.seqera.nf.diff.DiffResult.Kind
@@ -32,10 +35,11 @@ import io.seqera.nf.diff.DiffResult.TaskDiff
  *   <li>Each run owns one hue: Run A is blue, Run B is orange. Badges, bars,
  *       chart marks, "only in A/B" pills, DAG edges and text-diff lines use
  *       them. Blue/orange stays distinct under the common colour-vision
- *       deficiencies, so red/green is never used to carry meaning.</li>
- *   <li>Severity is weight, not hue: a failure is a solid ink pill, a change an
- *       outlined one, identical a dashed grey one.</li>
- *   <li>Comparisons read A &rarr; B, and identical rows are folded away.</li>
+ *       deficiencies. Green/red appear only where they carry their usual
+ *       meaning next to a word (succeeded / failed).</li>
+ *   <li>Comparisons read A &rarr; B, and identical items are folded away
+ *       under an expandable "N identical" row.</li>
+ *   <li>The report is one long page with a sticky section nav.</li>
  * </ul>
  */
 @CompileStatic
@@ -65,19 +69,18 @@ class HtmlReportRenderer {
         final icon = resourceText('icon.svg')
         if( icon )
             sb << '<link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,' << icon.bytes.encodeBase64().toString() << '">\n'
-        // Set the theme before first paint to avoid a flash of the wrong palette.
-        sb << '<script>(function(){try{var k="nf-diff-theme",s=localStorage.getItem(k),' +
+        // Set the theme and diff layout before first paint to avoid a flash.
+        sb << '<script>(function(){try{var d=document.documentElement,k="nf-diff-theme",s=localStorage.getItem(k),' +
                 't=s||((window.matchMedia&&matchMedia("(prefers-color-scheme: light)").matches)?"light":"dark");' +
-                'document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>\n'
+                'd.setAttribute("data-theme",t);d.setAttribute("data-diff",localStorage.getItem("nf-diff-layout")||"inline");}catch(e){}})();</script>\n'
         sb << FONT_LINKS
         sb << '<style>\n' << css() << '\n</style>\n'
         sb << '</head>\n<body>\n'
 
         renderTopbar(sb, diff)
-        renderHeader(sb, diff)
         sb << '<div class="layout">\n'
         renderNav(sb, diff)
-        sb << '<main class="wrap">\n'
+        sb << '<div class="main">\n<main class="wrap">\n'
         renderSummary(sb, diff)
         renderWarnings(sb, diff)
         renderFailures(sb, diff)
@@ -93,10 +96,9 @@ class HtmlReportRenderer {
         renderPublished(sb, diff)
         renderLogs(sb, diff)
         renderDag(sb, diff)
-        renderPager(sb)
         sb << '</main>\n'
-        sb << '</div>\n'
         renderFooter(sb, diff)
+        sb << '</div>\n</div>\n'
 
         sb << '<script>\n' << js() << '\n</script>\n'
         sb << '</body>\n</html>\n'
@@ -117,102 +119,103 @@ class HtmlReportRenderer {
         return "<th class=\"run-th\">${tag(side)} <span class=\"rn\">${esc(name)}</span></th>"
     }
 
-    /** Compact "A tiny_bose → B sharp_kepler" key. */
-    private String runKey() {
-        return "<span class=\"runkey\">${tag('a')}<span class=\"mono\">${esc(nameA)}</span><span class=\"arrow\">&rarr;</span>${tag('b')}<span class=\"mono\">${esc(nameB)}</span></span>"
+    /** The nf-diff wordmark preceded by the Nextflow icon. */
+    private static String brandMark(String cls) {
+        final icon = resourceText('icon.svg')?.replace(' xmlns="http://www.w3.org/2000/svg"', '')
+                ?.replaceFirst('<svg ', '<svg class="nf-icon" aria-hidden="true" ')
+        return "<span class=\"${cls}\">${icon ?: ''}${inlineLogo() ?: '<span>nf-diff</span>'}</span>"
+    }
+
+    /** Short "11 tasks differ" / "identical" verdict for the top bar. */
+    private static String shortVerdict(DiffResult diff) {
+        if( diff.identical )
+            return 'identical'
+        final total = diff.tasksChanged + diff.tasksAdded + diff.tasksRemoved
+        return total ? "${total} task${total == 1 ? '' : 's'} differ".toString() : 'runs differ'
     }
 
     // ------------------------------------------------------------------ topbar
 
     private void renderTopbar(StringBuilder sb, DiffResult diff) {
-        final total = diff.tasksChanged + diff.tasksAdded + diff.tasksRemoved
-        final verdict = diff.identical
-                ? '<span class="verdict same">= identical</span>'
-                : "<span class=\"verdict diff\">~ different · ${total} task${total == 1 ? '' : 's'}</span>"
+        final vcls = diff.identical ? 'same' : 'diff'
         sb << '<header class="topbar">\n'
-        sb << '  <div class="brand">' << (inlineLogo() ?: '<span>nf-diff</span>') << '</div>\n'
-        sb << '  ' << runKey() << '\n'
-        sb << '  ' << verdict << '\n'
+        sb << '  <a class="brand" href="#summary" aria-label="nf-diff: back to summary">' << brandMark('brand-mark') << '</a>\n'
+        sb << '  <div class="runkey">'
+        sb << "${tag('a')}<span class=\"mono rk-name\">${esc(nameA)}</span><span class=\"arrow\">&rarr;</span>${tag('b')}<span class=\"mono rk-name\">${esc(nameB)}</span>"
+        sb << "<span class=\"verdict ${vcls}\" title=\"Comparison result\">${esc(shortVerdict(diff))}</span></div>\n"
+        sb << '  <div class="tb-actions">\n'
         sb << '  <button class="theme-toggle" id="theme-toggle" type="button" title="Toggle light/dark theme" aria-label="Toggle light/dark theme">'
         sb << '<span class="ti-dark">' << ICON_SUN << '</span><span class="ti-light">' << ICON_MOON << '</span></button>\n'
         // Narrow screens only: opens the section menu (the sidebar becomes a dropdown).
         sb << '  <button class="menu-toggle" id="menu-toggle" type="button" aria-controls="nav" aria-expanded="false" aria-label="Sections">' << ICON_MENU << '</button>\n'
+        sb << '  </div>\n'
         sb << '</header>\n'
     }
 
-    // ---------------------------------------------------------------- header
-
-    private void renderHeader(StringBuilder sb, DiffResult diff) {
-        sb << '<section class="hero">\n'
-        sb << '  <div class="runs">\n'
-        sb << runCard(diff, diff.runA, 'a')
-        sb << runCard(diff, diff.runB, 'b')
-        sb << '  </div>\n'
-        final shared = sharedFacts(diff)
-        if( shared )
-            sb << "  <div class=\"runs-shared\">= Same ${shared}</div>\n"
-        sb << '</section>\n'
-    }
+    // ---------------------------------------------------------------- run cards
 
     private String runCard(DiffResult diff, RunSnapshot run, String side) {
         final other = side == 'a' ? diff.runB : diff.runA
         final status = (run.status ?: 'UNKNOWN').toUpperCase()
-        final failedTasks = side == 'a' ? diff.failedCountA() : diff.failedCountB()
+        // The pill is what Nextflow says about the run as a whole. A task that
+        // failed under errorStrategy 'ignore' does not fail the run.
         String pill
         if( isFailed(status) )
-            pill = "<span class=\"pill fail status-err\">✕ ${esc(statusLabel(run.status).toLowerCase())}</span>"
-        else if( failedTasks > 0 )
-            pill = "<span class=\"pill fail status-err\">✕ ${failedTasks} task${failedTasks == 1 ? '' : 's'} failed</span>"
+            pill = "<span class=\"pill status-err\">✕ ${esc(statusLabel(run.status).toLowerCase())}</span>"
         else if( isSucceeded(status) )
-            pill = "<span class=\"pill status-ok\">${esc(statusLabel(run.status).toLowerCase())}</span>"
+            pill = "<span class=\"pill status-ok\">✓ ${esc(statusLabel(run.status).toLowerCase())}</span>"
         else
             pill = "<span class=\"pill status-unknown\">${esc(statusLabel(run.status).toLowerCase())}</span>"
 
-        final processes = run.tasks.collect { TaskInfo t -> t.process }.unique().size()
+        final procs = run.tasks.collect { TaskInfo t -> t.process }.unique().size()
+        final otherProcs = other.tasks.collect { TaskInfo t -> t.process }.unique().size()
+        final failedTasks = side == 'a' ? diff.failedCountA() : diff.failedCountB()
+        final anyFailed = diff.failedCountA() > 0 || diff.failedCountB() > 0
         final details = new StringBuilder()
-        details << "          <div class=\"run-fact\"><dt>Tasks</dt><dd><strong>${run.tasks.size()}</strong> · ${processes} process${processes == 1 ? '' : 'es'}</dd></div>\n"
-        String wall = Format.duration(run.durationMillis)
+        details << fact('Tasks', "<strong>${run.tasks.size()}</strong>${side == 'b' ? countDelta(other.tasks.size(), run.tasks.size()) : ''}".toString())
+        details << fact('Processes', "<strong>${procs}</strong>${side == 'b' ? countDelta(otherProcs, procs) : ''}".toString())
+        if( anyFailed ) {
+            final note = failedTasks > 0 && isSucceeded(status) ? ' <span class="mu">(run still succeeded)</span>' : ''
+            details << fact('Failed tasks', failedTasks > 0 ? "<span class=\"bad\">${failedTasks}</span>${note}".toString() : '0')
+        }
+        String wall = "<span class=\"mono\">${Format.duration(run.durationMillis)}</span>"
         if( side == 'b' && run.durationMillis != null && other.durationMillis != null )
-            wall += ' ' + ratioText(other.durationMillis, run.durationMillis, 'slower', 'faster', true)
-        details << "          <div class=\"run-fact\"><dt>Wall time</dt><dd class=\"mono\">${wall}</dd></div>\n"
+            wall += ' ' + ratioText(other.durationMillis, run.durationMillis)
+        details << fact('Wall-clock duration', wall)
         final profile = paramValue(diff, '-profile', side)
         if( profile != null ) {
             final otherProfile = paramValue(diff, '-profile', side == 'a' ? 'b' : 'a')
             final val = profile != otherProfile ? "<mark class=\"m${side}\">${esc(profile)}</mark>" : esc(profile)
-            details << "          <div class=\"run-fact\"><dt>Profile</dt><dd class=\"mono\">${val}</dd></div>\n"
+            details << fact('Profile', "<span class=\"mono\">${val}</span>".toString())
         }
-        details << "          <div class=\"run-fact\"><dt>Started</dt><dd>${esc(Format.datetime(run.timestamp))}</dd></div>\n"
+        details << fact('Started', esc(Format.datetime(run.timestamp)))
         if( run.pipeline ) {
-            final pathLine = run.pipelinePath
-                    ? "<div class=\"run-fact-path\">${esc(run.pipelinePath)}</div>"
-                    : ''
-            final title = run.pipelinePath ? " title=\"${esc(run.pipelinePath)}\"" : ''
-            details << "          <div class=\"run-fact\"><dt>Pipeline</dt><dd class=\"mono\"${title}>${esc(run.pipeline)}${pathLine}</dd></div>\n"
+            final pathLine = run.pipelinePath ? "<div class=\"run-fact-path\">${esc(run.pipelinePath)}</div>" : ''
+            details << fact('Pipeline', "<span class=\"mono\">${esc(run.pipeline)}</span>${pathLine}".toString())
         }
         if( run.nextflowVersion )
-            details << "          <div class=\"run-fact\"><dt>Nextflow</dt><dd class=\"mono\">${esc(run.nextflowVersion)}</dd></div>\n"
+            details << fact('Nextflow', "<span class=\"mono\">${esc(run.nextflowVersion)}</span>".toString())
         final session = run.sessionId ? run.sessionId.toString().substring(0, 8) : '????????'
         return """\
     <div class="run-chip run-${side}">
       <div class="run-head">${tag(side)}<span class="run-name">${esc(run.runName ?: run.requestedId)}</span><span class="run-role">${side == 'a' ? 'before' : 'after'}</span>${pill}</div>
-      <div class="run-sub mono" title="Session id">${esc(session)}</div>
+      <div class="run-sub mono" title="Session id">session ${esc(session)}</div>
       <dl class="run-facts">
 ${details}      </dl>
     </div>
 """
     }
 
-    /** A short "pipeline main.nf, revision abc, Nextflow x" line for facts both runs share. */
-    private static String sharedFacts(DiffResult diff) {
-        final parts = new ArrayList<String>()
-        if( diff.runA.pipeline && diff.runA.pipeline == diff.runB.pipeline )
-            parts << "pipeline <span class=\"mono\">${esc(diff.runA.pipeline)}</span>".toString()
-        final revA = metaValue(diff, 'Revision', 'a')
-        if( revA && revA == metaValue(diff, 'Revision', 'b') )
-            parts << "revision <span class=\"mono\">${esc(revA.length() > 10 ? revA.substring(0, 7) : revA)}</span>".toString()
-        if( diff.runA.nextflowVersion && diff.runA.nextflowVersion == diff.runB.nextflowVersion )
-            parts << "Nextflow <span class=\"mono\">${esc(diff.runA.nextflowVersion)}</span>".toString()
-        return parts.join(', ')
+    private static String fact(String label, String html) {
+        return "        <div class=\"run-fact\"><dt>${label}</dt><dd>${html}</dd></div>\n".toString()
+    }
+
+    /** A neutral "▲ 3 more" / "▼ 2 fewer" pill comparing B's count to A's. */
+    private static String countDelta(int a, int b) {
+        if( a == b )
+            return ''
+        final more = b > a
+        return " <span class=\"dp\">${more ? '▲' : '▼'} ${Math.abs(b - a)} ${more ? 'more' : 'fewer'}</span>".toString()
     }
 
     private static String metaValue(DiffResult diff, String field, String side) {
@@ -233,14 +236,13 @@ ${details}      </dl>
         String label
         /** Number of differences, or null for a purely informational section. */
         Integer count
-        boolean failure
     }
 
     private List<NavItem> navItems(DiffResult diff) {
         final ob = diff.showObvious
         final items = new ArrayList<NavItem>()
         if( diff.hasFailures() )
-            items << new NavItem(id: 'failures', label: 'Failures', count: diff.newFailureCount() + diff.resolvedFailureCount(), failure: diff.newFailureCount() > 0)
+            items << new NavItem(id: 'failures', label: 'Failures', count: diff.failureGroups.count { DiffResult.FailureGroup g -> g.isNew() || g.isResolved() } as Integer)
         items << new NavItem(id: 'metadata', label: 'Metadata', count: diff.metadata.count { FieldDiff fd -> fd.isHighlighted(ob) } as Integer)
         items << new NavItem(id: 'params', label: 'Parameters', count: diff.params.count { FieldDiff fd -> fd.isHighlighted(ob) } as Integer)
         items << new NavItem(id: 'config', label: 'Configuration', count: diff.config.count { FieldDiff fd -> fd.isHighlighted(ob) } as Integer)
@@ -269,62 +271,69 @@ ${details}      </dl>
         final changed = items.findAll { NavItem n -> n.count == null || n.count > 0 }
         final same = items.findAll { NavItem n -> n.count != null && n.count == 0 }
         sb << '<nav class="sidenav" id="nav" aria-label="Report sections">\n'
-        navLink(sb, '#summary', 'Summary', null, false, true, false)
-        changed.each { NavItem n -> navLink(sb, "#${n.id}", n.label, n.count, n.failure, false, false) }
+        navLink(sb, '#summary', 'Summary', null, true, false)
+        changed.each { NavItem n -> navLink(sb, "#${n.id}", n.label, n.count, false, false) }
         if( same ) {
             sb << '  <div class="sidenav-title">No differences</div>\n'
-            same.each { NavItem n -> navLink(sb, "#${n.id}", n.label, null, false, false, true) }
+            same.each { NavItem n -> navLink(sb, "#${n.id}", n.label, null, false, true) }
         }
         sb << '</nav>\n'
     }
 
     /**
      * A single sidebar nav link. {@code count} is the number of differences
-     * the section holds (shown right-aligned; prefixed with ✕ when it includes
-     * a new failure).
+     * the section holds, shown right-aligned in amber with a warning mark.
      */
-    private void navLink(StringBuilder sb, String href, String label, Integer count, boolean failure, boolean active, boolean same) {
+    private void navLink(StringBuilder sb, String href, String label, Integer count, boolean active, boolean same) {
         final cls = [active ? 'active' : null, same ? 'same' : null].findAll().join(' ')
         sb << "  <a href=\"${href}\"${cls ? " class=\"${cls}\"" : ''}><span class=\"nav-label\">${label}</span>"
         if( count != null && count > 0 )
-            sb << "<span class=\"nav-count\" title=\"${count} difference${count == 1 ? '' : 's'}\">${failure ? '✕ ' : ''}${count}</span>"
+            sb << "<span class=\"nav-count\" title=\"${count} difference${count == 1 ? '' : 's'}\">${ICON_WARN}${count}</span>"
         sb << '</a>\n'
     }
 
     /**
-     * Bottom-of-page pager for the paginated layout: one section is shown at a
-     * time (see the page JS), and these controls step through the visible nav
-     * entries in order. Labels are filled in by JS from the adjacent sections.
+     * Section heading row: title and count on the left; on the right the
+     * diff-layout switch (for sections that show text diffs) and an "About"
+     * toggle that slides open a full-width box explaining the section.
      */
-    private void renderPager(StringBuilder sb) {
-        sb << '<div class="pager" id="pager">\n'
-        sb << '  <button type="button" class="pager-btn" id="pager-prev" disabled>&#8249; <span class="pager-lbl">Previous</span></button>\n'
-        sb << '  <button type="button" class="pager-btn" id="pager-next"><span class="pager-lbl">Next</span> &#8250;</button>\n'
-        sb << '</div>\n'
+    private static String heading(String title, String count, String about, boolean diffSwitch = false) {
+        final h = new StringBuilder()
+        h << '  <div class="sec-head">\n'
+        h << "    <h2>${title}${count ? " <span class=\"h-count\">${count}</span>" : ''}</h2>\n"
+        if( diffSwitch || about ) {
+            h << '    <div class="sec-tools">'
+            if( diffSwitch ) h << DIFF_SWITCH
+            if( about ) h << '<button type="button" class="about-btn" aria-expanded="false">About <span class="about-chev">▾</span></button>'
+            h << '</div>\n'
+        }
+        h << '  </div>\n'
+        if( about )
+            h << "  <div class=\"about\"><div class=\"about-in\"><div class=\"about-box\">${about}</div></div></div>\n"
+        return h.toString()
     }
 
-    /** Section heading with an optional count after it. */
-    private static String heading(String title, String count) {
-        return count ? "  <h2>${title} <span class=\"h-count\">${count}</span></h2>\n" : "  <h2>${title}</h2>\n"
-    }
+    private static final String DIFF_SWITCH =
+            '<div class="seg" role="group" aria-label="Diff layout">' +
+            '<button type="button" class="seg-btn" data-layout="inline">Inline</button>' +
+            '<button type="button" class="seg-btn" data-layout="split">Side by side</button></div>'
 
-    /** Background explanation for a section, folded behind a small disclosure. */
-    private static String why(String html) {
-        return "  <details class=\"why\"><summary>About this section</summary><p class=\"mode-note\">${html}</p></details>\n"
+    /** Summary line of a collapsed fold: chevron, label and a Show/Hide cue. */
+    private static String foldSummary(String label) {
+        return "<summary><span class=\"fold-chev\">▸</span><span class=\"fold-lbl\">${label}</span><span class=\"fold-act\"></span></summary>".toString()
     }
 
     // --------------------------------------------------------------- summary
 
     private void renderSummary(StringBuilder sb, DiffResult diff) {
-        sb << '<section id="summary" class="section is-active">\n'
-        sb << '  <h2>Summary</h2>\n'
+        sb << '<section id="summary" class="section">\n'
         final total = diff.tasksChanged + diff.tasksAdded + diff.tasksRemoved
-        sb << '  <div class="answer">\n'
-        // Lead word ("Different." / "Identical") in heavy weight, the details after it lighter.
-        final verdict = verdictSentence(diff)
-        final cut = verdict.indexOf('. ')
-        final verdictHtml = cut > 0 ? "<strong>${esc(verdict.substring(0, cut + 1))}</strong>${esc(verdict.substring(cut + 1))}" : "<strong>${esc(verdict)}</strong>"
-        sb << "    <p class=\"verdict-line\">${verdictHtml}</p>\n"
+        // Hero: what this is, the take-home, how to read it.
+        sb << '  <div class="hero">\n'
+        sb << '    <div class="hero-text">\n'
+        sb << '      <div class="eyebrow">nf-diff comparison report</div>\n'
+        sb << "      <h1 class=\"takehome ${diff.identical ? 'same' : 'diff'}\">${diff.identical ? 'These runs are identical' : 'These runs differ'}</h1>\n"
+        sb << "      <p class=\"verdict-line\">${esc(verdictDetail(diff))}</p>\n"
         if( total > 0 ) {
             final parts = new ArrayList<String>()
             if( diff.tasksChanged ) parts << "${diff.tasksChanged} changed".toString()
@@ -332,36 +341,50 @@ ${details}      </dl>
             if( diff.tasksAdded ) parts << "${diff.tasksAdded} only in ${tag('b')}".toString()
             String sub = "${total} task${total == 1 ? '' : 's'} differ: ${parts.join(', ')}"
             if( diff.tasksRecomputed > 0 )
-                sub += " · ${diff.tasksRecomputed} of the changed tasks would recompute rather than resume"
-            sb << "    <p class=\"verdict-sub\">${sub}</p>\n"
+                sub += " · ${diff.tasksRecomputed} would recompute rather than resume"
+            sb << "      <p class=\"verdict-sub\">${sub}</p>\n"
         }
+        sb << '    </div>\n'
+        sb << '    <div class="hero-logo">' << brandMark('hero-mark') << '</div>\n'
         sb << '  </div>\n'
+        sb << '  <div class="intro">\n'
+        sb << "    <p>This report compares two runs of a Nextflow pipeline: ${tag('a')} <strong class=\"mono\">${esc(nameA)}</strong> (before) and ${tag('b')} <strong class=\"mono\">${esc(nameB)}</strong> (after). "
+        sb << 'It was generated by <strong>nf-diff</strong> from the run history and task cache Nextflow keeps in the launch directory, '
+        sb << "on ${esc(Format.datetime(diff.generatedAt))}. Use it to find out why two runs gave different results, ran differently, or would not resume.</p>\n"
+        sb << '    <p class="mu">Each section lists only what differs; identical items are folded away and can be expanded. Run A is always blue and Run B orange. Use the sidebar to jump between sections, and <em>About</em> beside a heading for what that section compares.</p>\n'
+        sb << '  </div>\n'
+
+        sb << '  <div class="runs">\n'
+        sb << runCard(diff, diff.runA, 'a')
+        sb << runCard(diff, diff.runB, 'b')
+        sb << '  </div>\n'
+
+        sb << taskGrid(diff)
 
         final rows = changeRows(diff)
         final changedRows = rows.findAll { ChangeRow r -> r.count > 0 }
         final sameRows = rows.findAll { ChangeRow r -> r.count == 0 }
         if( changedRows ) {
+            sb << '  <h3 class="sub-h">What changed</h3>\n'
             sb << '  <table class="changes">\n'
-            sb << '    <thead><tr><th>Area</th><th>Count</th><th>What changed</th><th></th></tr></thead>\n  <tbody>\n'
+            sb << '    <thead><tr><th class="c-area">Area</th><th class="c-count">Count</th><th>Details</th><th class="c-go"></th></tr></thead>\n  <tbody>\n'
             changedRows.each { ChangeRow r ->
-                sb << "    <tr><th>${esc(r.label)}</th><td class=\"mono\">${r.failure ? '✕ ' : ''}${r.count}</td>"
+                sb << "    <tr><th>${esc(r.label)}</th><td class=\"mono\">${r.count}</td>"
                 sb << "<td>${r.example ?: ''}</td><td class=\"go\"><a href=\"#${r.id}\">view &rarr;</a></td></tr>\n"
             }
             sb << '  </tbody>\n  </table>\n'
         }
         if( sameRows )
-            sb << "  <div class=\"fold-line\">= Identical: ${esc(sameRows.collect { ChangeRow r -> r.label.toLowerCase() }.join(', '))}</div>\n"
-
-        sb << taskGrid(diff)
+            sb << "  <div class=\"fold-line\">No differences in: ${esc(sameRows.collect { ChangeRow r -> r.label.toLowerCase() }.join(', '))}</div>\n"
         sb << '</section>\n'
     }
 
-    /** "Different. 1 new failure, 1 new process, 2 tools changed." */
-    private static String verdictSentence(DiffResult diff) {
+    /** "1 new failure, 1 new process and 2 tools changed." */
+    private static String verdictDetail(DiffResult diff) {
         if( diff.identical )
             return diff.showObvious
-                    ? 'Identical across every inspected layer.'
-                    : 'Identical, ignoring fields that always differ between runs.'
+                    ? 'No differences in any inspected layer.'
+                    : 'No differences, ignoring fields that always change between runs (run name, timing, work directories).'
         final parts = new ArrayList<String>()
         final nf = diff.newFailureCount()
         if( nf ) parts << plural(nf, 'new failure', 'new failures')
@@ -377,14 +400,18 @@ ${details}      </dl>
         if( sw ) parts << plural(sw, 'tool changed', 'tools changed')
         final pr = diff.params.count { FieldDiff fd -> fd.isHighlighted(diff.showObvious) } as int
         if( pr ) parts << plural(pr, 'parameter changed', 'parameters changed')
+        final cf = diff.config.count { FieldDiff fd -> fd.isHighlighted(diff.showObvious) } as int
+        if( cf ) parts << plural(cf, 'config setting changed', 'config settings changed')
         if( parts.isEmpty() ) {
             final total = diff.tasksChanged + diff.tasksAdded + diff.tasksRemoved
             if( total ) parts << plural(total, 'task differs', 'tasks differ')
         }
         if( parts.isEmpty() )
-            return 'Different.'
-        final shown = parts.size() > 3 ? parts.subList(0, 3) : parts
-        return "Different. ${shown.join(', ')}${parts.size() > 3 ? ' and more' : ''}.".toString()
+            return 'See the sections below for details.'
+        if( parts.size() == 1 )
+            return "${parts[0].capitalize()}.".toString()
+        final head = parts.subList(0, parts.size() - 1).join(', ')
+        return "${head.capitalize()} and ${parts.last()}.".toString()
     }
 
     private static String plural(int n, String one, String many) {
@@ -397,7 +424,6 @@ ${details}      </dl>
         String label
         int count
         String example
-        boolean failure
     }
 
     private List<ChangeRow> changeRows(DiffResult diff) {
@@ -413,40 +439,35 @@ ${details}      </dl>
                 final f = (side == 'b' ? diff.failuresB : diff.failuresA).find { DiffResult.TaskFailure t -> t.process == g.process }
                 final what = f ? "<span class=\"mono\">${esc(f.taskKey)}</span>" : "<span class=\"mono\">${esc(g.process)}</span>"
                 ex = g.isNew()
-                        ? "${what} failed in ${tag('b')}, exit ${esc(g.exit)}. Passed in ${tag('a')}."
+                        ? "${what} failed in ${tag('b')} (exit ${esc(g.exit)}), passed in ${tag('a')}."
                         : "${what} failed in ${tag('a')}, fixed in ${tag('b')}."
                 final err = f ? lastErrorLine(diff, f.taskKey) : null
                 if( err )
-                    ex += " <span class=\"mu\">${esc(err)}</span>"
+                    ex += " <span class=\"mu mono small\">${esc(err)}</span>"
                 if( groups.size() > 1 )
                     ex += " <span class=\"mu\">+${groups.size() - 1} more</span>"
             }
-            rows << new ChangeRow(id: 'failures', label: 'Failures', count: groups.size(), example: ex, failure: diff.newFailureCount() > 0)
+            rows << new ChangeRow(id: 'failures', label: 'Failures', count: groups.size(), example: ex)
         }
 
         final procRows = processRows(diff).findAll { ProcRow r -> r.changed }
-        if( true ) {
-            final exs = procRows.take(2).collect { ProcRow r -> r.summary(this) }
-            String ex = exs.join(' · ')
-            if( procRows.size() > 2 ) ex += " <span class=\"mu\">+${procRows.size() - 2} more</span>"
-            rows << new ChangeRow(id: 'processes', label: 'Processes', count: procRows.size(), example: ex)
-        }
+        final pex = procRows.take(2).collect { ProcRow r -> r.summary(this) }.join(' · ') +
+                (procRows.size() > 2 ? " <span class=\"mu\">+${procRows.size() - 2} more</span>" : '')
+        rows << new ChangeRow(id: 'processes', label: 'Processes', count: procRows.size(), example: pex)
 
         final regs = diff.regressions.findAll { RegressionDiff r -> r.pctDelta != null }
-        if( true ) {
-            final slower = regs.findAll { RegressionDiff r -> r.regression }
-            final faster = regs.findAll { RegressionDiff r -> !r.regression }
-            final exs = new ArrayList<String>()
-            if( slower ) {
-                final r = slower.first()
-                exs << "<span class=\"mono\">${esc(r.taskKey)}</span> ${esc(r.label.toLowerCase())} ${verdictPill(r)}${slower.size() > 1 ? " <span class=\"mu\">+${slower.size() - 1} more slower</span>" : ''}".toString()
-            }
-            if( faster ) {
-                final r = faster.first()
-                exs << "<span class=\"mono\">${esc(r.taskKey)}</span> ${esc(r.label.toLowerCase())} ${verdictPill(r)}${faster.size() > 1 ? " <span class=\"mu\">+${faster.size() - 1} more faster</span>" : ''}".toString()
-            }
-            rows << new ChangeRow(id: 'regressions', label: 'Performance', count: regs.size(), example: exs.join(' · '))
+        final slower = regs.findAll { RegressionDiff r -> r.regression }
+        final faster = regs.findAll { RegressionDiff r -> !r.regression }
+        final rex = new ArrayList<String>()
+        if( slower ) {
+            final r = slower.first()
+            rex << "<span class=\"mono\">${esc(r.taskKey)}</span> ${verdictPill(r)}${slower.size() > 1 ? " <span class=\"mu\">+${slower.size() - 1} more slower</span>" : ''}".toString()
         }
+        if( faster ) {
+            final r = faster.first()
+            rex << "<span class=\"mono\">${esc(r.taskKey)}</span> ${verdictPill(r)}${faster.size() > 1 ? " <span class=\"mu\">+${faster.size() - 1} more faster</span>" : ''}".toString()
+        }
+        rows << new ChangeRow(id: 'regressions', label: 'Performance', count: regs.size(), example: rex.join('<br>'))
 
         final cfg = diff.config.findAll { FieldDiff fd -> fd.isHighlighted(ob) }
         rows << new ChangeRow(id: 'config', label: 'Configuration', count: cfg.size(),
@@ -459,6 +480,10 @@ ${details}      </dl>
         final md = diff.metadata.findAll { FieldDiff fd -> fd.isHighlighted(ob) }
         rows << new ChangeRow(id: 'metadata', label: 'Metadata', count: md.size(),
                 example: md ? esc(md.collect { FieldDiff fd -> fd.field }.join(', ')) : null)
+
+        final total = diff.tasksChanged + diff.tasksAdded + diff.tasksRemoved
+        rows << new ChangeRow(id: 'tasks', label: 'Tasks', count: total,
+                example: total ? "${diff.tasksChanged} changed, ${diff.tasksRemoved} only in ${tag('a')}, ${diff.tasksAdded} only in ${tag('b')}".toString() : null)
 
         if( diff.diffOutputs ) {
             final ch = diff.outputs.findAll { DiffResult.OutputDiff od -> od.hasChanges() }
@@ -522,8 +547,10 @@ ${details}      </dl>
     }
 
     /**
-     * One square per task, grouped by process: changed (ink), only in A (blue),
-     * only in B (orange), identical (grey); a failed task in B is outlined ✕.
+     * One square per task, one row per process: changed (ink), only in A
+     * (blue), only in B (orange), identical (grey), failed in B (red ✕).
+     * Processes whose tasks are all identical are hidden behind a button, and
+     * the grid is capped to a few rows with a "show all" button (see JS).
      */
     private String taskGrid(DiffResult diff) {
         if( diff.tasks.isEmpty() )
@@ -536,6 +563,7 @@ ${details}      </dl>
         }
         final MAX = 120
         final body = new StringBuilder()
+        int nSame = 0
         byProc.each { String proc, List<TaskDiff> tds ->
             final sq = new StringBuilder()
             tds.take(MAX).each { TaskDiff td ->
@@ -555,14 +583,20 @@ ${details}      </dl>
             if( a ) counts << "${a} A only".toString()
             if( b ) counts << "${b} B only".toString()
             if( s ) counts << "${s} same".toString()
-            body << "      <span class=\"mono\">${esc(proc)}</span><span class=\"sqs\">${sq}</span><span class=\"mono mu\">${counts.join(' · ')}</span>\n"
+            final allSame = s == tds.size()
+            if( allSame ) nSame++
+            body << "      <div class=\"tg-row${allSame ? ' same' : ''}\"><span class=\"mono tg-proc\">${esc(proc)}</span><span class=\"sqs\">${sq}</span><span class=\"mono mu tg-n\">${counts.join(' · ')}</span></div>\n"
         }
+        final btns = new StringBuilder()
+        btns << '<button type="button" class="link-btn tg-more" hidden>Show all processes</button>'
+        if( nSame )
+            btns << "<button type=\"button\" class=\"link-btn tg-same\" data-n=\"${nSame}\">Show ${nSame} identical process${nSame == 1 ? '' : 'es'}</button>"
         return """\
-  <div class="card grid-card">
+  <div class="card grid-card" id="task-grid">
     <div class="card-head"><h3>Tasks by process</h3><span class="mu">one square per task</span></div>
     <div class="task-grid">
 ${body}    </div>
-    <div class="fold-line legend"><span><i class="sq c"></i>changed</span><span><i class="sq a">A</i>only in A</span><span><i class="sq b">B</i>only in B</span><span><i class="sq f">✕</i>failed in B</span><span><i class="sq s"></i>identical</span></div>
+    <div class="grid-foot"><div class="legend"><span><i class="sq c"></i>changed</span><span><i class="sq a">A</i>only in A</span><span><i class="sq b">B</i>only in B</span><span><i class="sq f">✕</i>failed in B</span><span><i class="sq s"></i>identical</span></div><div class="grid-btns">${btns}</div></div>
   </div>
 """
     }
@@ -580,7 +614,8 @@ ${body}    </div>
             return
         sb << '<section id="failures" class="section">\n'
         final nf = diff.newFailureCount()
-        sb << heading('Failures', nf ? "✕ ${nf} new" : null)
+        sb << heading('Failures', nf ? "${nf} new" : null,
+                'What failed and why, rolled up by process, status and exit code, read from the run cache (no work directories needed). <strong>new in B</strong> is a failure signature seen only in Run B; <strong>fixed in B</strong> one that was in Run A but is gone in Run B. A task can fail while its run still succeeds (for example under <code>errorStrategy \'ignore\'</code>), so the run status in the summary is what Nextflow reported for the run as a whole.')
 
         if( DiffResult.runFailed(diff.runA) )
             sb << "  <p class=\"warn-note\"><strong>⚠</strong> ${tag('a')} finished in status <span class=\"mono\">${esc(statusLabel(diff.runA.status))}</span>.</p>\n"
@@ -596,22 +631,27 @@ ${body}    </div>
         sb << "    <thead><tr><th>Task</th><th class=\"narrow\">${tag('a')}</th><th class=\"narrow\">${tag('b')}</th><th>Status</th><th>Exit · last error line</th></tr></thead>\n  <tbody>\n"
         diff.failureGroups.each { DiffResult.FailureGroup g ->
             final pill = g.isNew() ? "<span class=\"pill added\">new in <strong>B</strong></span>"
-                    : (g.isResolved() ? "<span class=\"pill removed\">fixed in <strong>B</strong></span>" : '<span class="pill">both</span>')
+                    : (g.isResolved() ? "<span class=\"pill removed\">fixed in <strong>B</strong></span>" : '<span class="pill">in both</span>')
             // Name the failing tasks themselves where the cache recorded them.
             final tasks = (g.countB > 0 ? diff.failuresB : diff.failuresA)
                     .findAll { DiffResult.TaskFailure t -> t.process == g.process && t.exit == g.exit }
             final names = tasks.take(3).collect { DiffResult.TaskFailure t -> esc(t.taskKey) }.join('<br>')
             final more = tasks.size() > 3 ? "<br><span class=\"mu\">+${tasks.size() - 3} more</span>" : ''
             final err = tasks ? lastErrorLine(diff, tasks.first().taskKey) : null
-            final cnt = { int n -> n == 0 ? '<span class="mu">—</span>' : (n == 1 ? '<strong>✕</strong>' : "<strong>✕ ${n}</strong>") }
             sb << "    <tr><th class=\"mono\">${names ?: esc(g.process)}${more}</th>"
-            sb << "<td>${cnt(g.countA)}</td><td>${cnt(g.countB)}</td>"
+            sb << "<td>${failMark(g.countA)}</td><td>${failMark(g.countB)}</td>"
             sb << "<td>${pill}</td>"
             sb << "<td class=\"mono small\">${esc(g.status)} · exit ${esc(g.exit)}${err ? " · <span class=\"mu\">${esc(err)}</span>" : ''}</td></tr>\n"
         }
         sb << '  </tbody>\n  </table>\n'
-        sb << why('What failed and why, rolled up by process, status and exit code, read from the run cache (no work directories needed). <strong>new in B</strong> is a failure signature seen only in Run B; <strong>fixed in B</strong> one that was in Run A but is gone in Run B. This summarises the per-task status and exit already shown in Tasks, so it does not by itself affect the identical verdict.')
         sb << '</section>\n'
+    }
+
+    /** Red ✕ (with a count when more than one) for failed, grey ✓ "ok" otherwise. */
+    private static String failMark(int n) {
+        if( n == 0 )
+            return '<span class="ok-mark" title="Did not fail">✓ ok</span>'
+        return "<span class=\"fail-mark\" title=\"Failed\">✕ failed${n > 1 ? " ×${n}" : ''}</span>".toString()
     }
 
     // -------------------------------------------------------------- metadata
@@ -622,7 +662,8 @@ ${body}    </div>
         final always = diff.metadata.findAll { FieldDiff fd -> fd.changed && !fd.isHighlighted(ob) }
         final same = diff.metadata.findAll { FieldDiff fd -> !fd.changed }
         sb << '<section id="metadata" class="section">\n'
-        sb << heading('Run metadata', shown ? "${shown.size()} differ" : null)
+        sb << heading('Run metadata', shown ? "${shown.size()} differ" : null,
+                'The <em>Nextflow version</em>, <em>build</em> and runtime environment (<em>container engine</em>, <em>Wave</em>, <em>Fusion</em>) rows are read from each run\'s data-lineage store (<code>lineage.enabled=true</code>, Nextflow 25.04+) and appear only when a run recorded one. Without a lineage store, the Nextflow version and build are recovered from the launch directory\'s <code>.nextflow.log*</code> files, which Nextflow keeps for the ten most recent runs only. Per-run <em>plugin</em> versions are not shown: Nextflow does not persist them in the lineage store, the history file, or the task cache, so they cannot be compared. Fields that always differ between runs (run name, session id, timing) are folded separately.')
         if( shown ) {
             sb << '  <table class="kv">\n'
             sb << "    <thead><tr><th>Field</th>${runTh('a')}${runTh('b')}</tr></thead>\n  <tbody>\n"
@@ -633,21 +674,20 @@ ${body}    </div>
             sb << '  <p class="mode-note">No meaningful metadata differences.</p>\n'
         }
         if( always )
-            sb << foldTable("⇄ ${always.size()} always differ between runs: ${esc(always.collect { FieldDiff f -> f.field.toLowerCase() }.join(', '))}", always, true)
+            sb << foldTable("${always.size()} always differ between runs", always, true)
         if( same )
-            sb << foldTable("= ${same.size()} identical: ${esc(same.collect { FieldDiff f -> f.field.toLowerCase() }.join(', '))}", same, false)
-        sb << why('The <em>Nextflow version</em>, <em>build</em> and runtime environment (<em>container engine</em>, <em>Wave</em>, <em>Fusion</em>) rows are read from each run\'s data-lineage store (<code>lineage.enabled=true</code>, Nextflow 25.04+) and appear only when a run recorded one. Without a lineage store, the Nextflow version and build are recovered from the launch directory\'s <code>.nextflow.log*</code> files, which Nextflow keeps for the ten most recent runs only. Per-run <em>plugin</em> versions are not shown: Nextflow does not persist them in the lineage store, the history file, or the task cache, so they cannot be compared.')
+            sb << foldTable("${same.size()} identical", same, false)
         sb << '</section>\n'
     }
 
     /** A collapsed fold holding a key/A/B table of rows that need no attention. */
     private String foldTable(String summary, List<FieldDiff> rows, boolean changed) {
         final t = new StringBuilder()
-        t << "  <details class=\"fold\"><summary>${summary}</summary>\n"
+        t << "  <details class=\"fold\">${foldSummary(esc(summary))}\n"
         t << '    <table class="kv">\n'
         t << "      <thead><tr><th>Field</th>${runTh('a')}${runTh('b')}</tr></thead>\n    <tbody>\n"
         rows.each { FieldDiff fd ->
-            t << "        <tr class=\"${changed ? 'row-obvious' : ''}\"><th>${esc(fd.field)}${changed ? ' <span class="tag-auto" title="Always differs between runs">auto</span>' : ''}</th><td>${esc(Format.orNa(fd.valueA))}</td><td>${esc(Format.orNa(fd.valueB))}</td></tr>\n"
+            t << "        <tr class=\"${changed ? 'row-obvious' : ''}\"><th>${esc(fd.field)}</th><td>${esc(Format.orNa(fd.valueA))}</td><td>${esc(Format.orNa(fd.valueB))}</td></tr>\n"
         }
         t << '    </tbody>\n    </table>\n  </details>\n'
         return t.toString()
@@ -665,7 +705,8 @@ ${body}    </div>
         final ob = diff.showObvious
         sb << '<section id="params" class="section">\n'
         final changed = diff.params.findAll { FieldDiff fd -> fd.isHighlighted(ob) }
-        sb << heading('Parameters &amp; options', diff.params ? "${changed.size()} differ" : null)
+        sb << heading('Parameters &amp; options', diff.params ? "${changed.size()} differ" : null,
+                'Pipeline params (<code>--foo</code>) and Nextflow options (<code>-profile</code>, <code>-r</code>) from each run\'s launch command, merged with any <code>-params-file</code> contents. The <em>Source</em> column shows whether a value came from the command line, a params-file, or both (the command line wins on conflict). Params that were <em>not</em> passed at launch &mdash; e.g. defaults, or values set inside <code>nextflow.config</code> or an activated profile &mdash; are resolved config, not launch input, so they appear in the <a href="#config">Configuration</a> section rather than here.')
         if( diff.params.isEmpty() ) {
             sb << '  <p class="mode-note">No command-line parameters were recorded for these runs.</p>\n'
             sb << '</section>\n'
@@ -685,7 +726,7 @@ ${body}    </div>
             sb << '  <p class="mode-note">No launch parameters differ.</p>\n'
         }
         if( rest ) {
-            sb << "  <details class=\"fold\"><summary>= ${rest.size()} identical: ${esc(rest.collect { FieldDiff f -> f.field }.join(', '))}</summary>\n"
+            sb << "  <details class=\"fold\">${foldSummary("${rest.size()} identical")}\n"
             sb << '    <table class="kv">\n'
             sb << "      <thead><tr><th>Flag</th>${runTh('a')}${runTh('b')}<th>Source</th></tr></thead>\n    <tbody>\n"
             rest.each { FieldDiff fd ->
@@ -693,7 +734,6 @@ ${body}    </div>
             }
             sb << '    </tbody>\n    </table>\n  </details>\n'
         }
-        sb << why('Pipeline params (<code>--foo</code>) and Nextflow options (<code>-profile</code>, <code>-r</code>) from each run\'s launch command, merged with any <code>-params-file</code> contents. The <em>Source</em> column shows whether a value came from the command line, a params-file, or both (the command line wins on conflict). Params that were <em>not</em> passed at launch &mdash; e.g. defaults, or values set inside <code>nextflow.config</code> or an activated profile &mdash; are resolved config, not launch input, so they appear in the <a href="#config">Configuration</a> layer rather than here.')
         sb << '</section>\n'
     }
 
@@ -712,7 +752,9 @@ ${body}    </div>
         final ob = diff.showObvious
         final changed = diff.config.findAll { FieldDiff fd -> fd.isHighlighted(ob) }
         sb << '<section id="config" class="section">\n'
-        sb << heading('Resolved configuration', diff.config ? "${changed.size()} differ" : null)
+        final about = 'The configuration each run resolved to, flattened to <code>key = value</code> lines. Changed keys are shown as a diff with the changed words highlighted; switch between an inline and a side-by-side layout with the toggle. Keys that are identical in both runs are folded underneath.' +
+                (diff.configNote ? " ${esc(diff.configNote)}" : '')
+        sb << heading('Resolved configuration', diff.config ? "${changed.size()} differ" : null, about, !diff.config.isEmpty())
         final provWarning = diff.configProvenance?.warning()
         if( provWarning ) {
             sb << '  <details class="caveat"><summary><strong>⚠</strong> Rebuilt from the current checkout, not a snapshot from launch time. Differences caused by code changes may be missing.</summary>\n'
@@ -724,80 +766,134 @@ ${body}    </div>
             sb << '</section>\n'
             return
         }
-        // Two views of the resolved config: the changed keys as cards (default),
-        // and a full unified diff with unchanged keys as context.
-        sb << '  <div class="tabset">\n'
-        sb << '    <div class="tabs" role="tablist">\n'
-        sb << "      <button type=\"button\" class=\"tab active\" data-tab=\"changed\" role=\"tab\" aria-selected=\"true\">Changes <span class=\"mu mono\">${changed.size()}</span></button>\n"
-        sb << '      <button type="button" class="tab" data-tab="full" role="tab" aria-selected="false">Full diff</button>\n'
-        sb << '    </div>\n'
-        sb << '    <div class="tab-panel is-active" data-tab="changed">\n'
-        sb << configChangeCards(diff.config, ob)
-        sb << '    </div>\n'
-        sb << '    <div class="tab-panel" data-tab="full">\n'
-        sb << configDiffPanel(diff.config, false)
-        sb << '    </div>\n'
-        sb << '  </div>\n'
-        if( diff.configNote )
-            sb << why(esc(diff.configNote))
+        sb << configDiffPanel(diff.config, true)
+        final same = diff.config.findAll { FieldDiff fd -> !fd.changed }
+        if( same ) {
+            sb << "  <details class=\"fold\">${foldSummary("${same.size()} identical key${same.size() == 1 ? '' : 's'}")}\n"
+            sb << diffView([same.collect { FieldDiff fd -> new LineDiff.Op(LineDiff.Type.EQUAL, "${fd.field} = ${fd.valueA ?: fd.valueB}".toString()) }])
+            sb << '  </details>\n'
+        }
         sb << '</section>\n'
     }
 
-    /** Changed config keys as stacked A/B cards, identical keys folded at the end. */
-    private String configChangeCards(List<FieldDiff> config, boolean ob) {
-        final changed = config.findAll { FieldDiff fd -> fd.isHighlighted(ob) }
-        final same = config.findAll { FieldDiff fd -> !fd.isHighlighted(ob) }
-        final out = new StringBuilder()
-        out << '      <div class="kcards">\n'
-        if( changed.isEmpty() )
-            out << '        <p class="diff-empty">No configuration differences between the two runs.</p>\n'
-        changed.each { FieldDiff fd ->
-            final pair = markPair(fd.valueA, fd.valueB)
-            out << "        <div class=\"kcard\"><div class=\"kkey mono\">${esc(fd.field)}</div>"
-            out << "<div class=\"kval\">${tag('a')}<span class=\"mono\">${pair[0]}</span></div>"
-            out << "<div class=\"kval\">${tag('b')}<span class=\"mono\">${pair[1]}</span></div></div>\n"
+    /**
+     * Render the resolved config as a diff. Each key becomes {@code key = value}
+     * lines: a changed key is a Run A line then a Run B line (one hunk per key,
+     * so the words that changed are highlighted within the pair), and a key on
+     * one side only is a lone line for that run. Unchanged keys are context
+     * lines unless {@code changedOnly} is set.
+     */
+    private String configDiffPanel(List<FieldDiff> config, boolean changedOnly) {
+        final hunks = new ArrayList<List<LineDiff.Op>>()
+        final ctx = new ArrayList<LineDiff.Op>()
+        config.each { FieldDiff fd ->
+            if( fd.changed ) {
+                if( ctx ) { hunks << new ArrayList<LineDiff.Op>(ctx); ctx.clear() }
+                final h = new ArrayList<LineDiff.Op>()
+                if( fd.valueA != null ) h << new LineDiff.Op(LineDiff.Type.DELETE, "${fd.field} = ${fd.valueA}".toString())
+                if( fd.valueB != null ) h << new LineDiff.Op(LineDiff.Type.INSERT, "${fd.field} = ${fd.valueB}".toString())
+                hunks << h
+            }
+            else if( !changedOnly ) {
+                ctx << new LineDiff.Op(LineDiff.Type.EQUAL, "${fd.field} = ${fd.valueA != null ? fd.valueA : fd.valueB}".toString())
+            }
         }
-        if( same ) {
-            final names = same.take(6).collect { FieldDiff f -> f.field }.join(', ') + (same.size() > 6 ? ', …' : '')
-            out << "        <div class=\"fold-line\">= ${same.size()} key${same.size() == 1 ? '' : 's'} identical: <span class=\"mono\">${esc(names)}</span> · see Full diff</div>\n"
-        }
-        out << '      </div>\n'
-        return out.toString()
+        if( ctx ) hunks << ctx
+        if( !hunks.any { List<LineDiff.Op> h -> h.any { LineDiff.Op op -> op.type != LineDiff.Type.EQUAL } } )
+            return '      <p class="diff-empty">No configuration differences between the two runs.</p>\n'
+        return diffView(hunks)
+    }
+
+    // ------------------------------------------------------------- diff view
+
+    private static final Pattern TOKEN = Pattern.compile(/\w+|\s+|[^\w\s]/)
+
+    private static List<String> tokens(String s) {
+        final out = new ArrayList<String>()
+        final Matcher m = TOKEN.matcher(s ?: '')
+        while( m.find() ) out.add(m.group())
+        return out
     }
 
     /**
-     * Render the resolved config as a unified diff. Each key is emitted as
-     * {@code key = value} lines: unchanged keys are context lines, a changed key
-     * produces a Run A line then a Run B line, and keys present on only one side
-     * produce a lone line for that run. The gutter carries the run letter. When
-     * {@code changedOnly} is set, context lines are dropped.
+     * Word-level highlight of a changed line pair: the tokens only in A are
+     * marked in A's line, those only in B in B's line. Very long lines fall
+     * back to plain text (the whole line is already coloured).
      */
-    private String configDiffPanel(List<FieldDiff> config, boolean changedOnly) {
-        final body = new StringBuilder()
-        config.each { FieldDiff fd ->
-            final hasA = fd.valueA != null
-            final hasB = fd.valueB != null
-            if( fd.changed ) {
-                if( hasA ) body << diffLine('A', "${fd.field} = ${fd.valueA}", 'del')
-                if( hasB ) body << diffLine('B', "${fd.field} = ${fd.valueB}", 'ins')
-            }
-            else if( !changedOnly ) {
-                // unchanged: both sides equal (use A, falling back to B)
-                final v = hasA ? fd.valueA : fd.valueB
-                body << diffLine(' ', "${fd.field} = ${v}", 'eq')
-            }
+    private static List<String> wordPair(String a, String b) {
+        final ta = tokens(a)
+        final tb = tokens(b)
+        if( ta.size() > 400 || tb.size() > 400 )
+            return [esc(a), esc(b)]
+        final ops = LineDiff.diff(ta, tb)
+        final sa = new StringBuilder()
+        final sbb = new StringBuilder()
+        ops.each { LineDiff.Op op ->
+            if( op.type == LineDiff.Type.EQUAL ) { sa << esc(op.text); sbb << esc(op.text) }
+            else if( op.type == LineDiff.Type.DELETE ) sa << "<mark>${esc(op.text)}</mark>"
+            else sbb << "<mark>${esc(op.text)}</mark>"
         }
-        if( body.length() == 0 )
-            return '      <p class="diff-empty">No configuration differences between the two runs.</p>\n'
-        return """\
-      <div class="code-diff unified">
-        <div class="code-col"><pre>${body}</pre></div>
-      </div>
-"""
+        return [sa.toString().replace('</mark><mark>', ''), sbb.toString().replace('</mark><mark>', '')]
     }
 
-    private String diffLine(String gutter, String text, String cls) {
-        return "<span class=\"cl ${cls}\"><span class=\"gutter\">${esc(gutter)}</span>${esc(text)}</span>"
+    /** One rendered line: gutter letter plus text, laid out so wrapped text stays right of the gutter. */
+    private static String line(String cls, String gutter, String html) {
+        return "<div class=\"cl ${cls}\"><span class=\"gutter\">${gutter}</span><span class=\"lt\">${html}</span></div>".toString()
+    }
+
+    /**
+     * Render line-diff hunks in both layouts at once: an inline (unified) pane
+     * and a side-by-side pane; the page's layout switch shows one of them.
+     * Within each hunk a run of Run A lines followed by a run of Run B lines is
+     * paired line by line, and each pair gets word-level highlighting.
+     */
+    private String diffView(List<List<LineDiff.Op>> hunks) {
+        final uni = new StringBuilder()
+        final split = new StringBuilder()
+        hunks.eachWithIndex { List<LineDiff.Op> ops, int hi ->
+            if( hi > 0 ) { uni << '<div class="hunk-sep"></div>'; split << '<div class="hunk-sep"></div>' }
+            int i = 0
+            while( i < ops.size() ) {
+                final op = ops[i]
+                if( op.type == LineDiff.Type.EQUAL ) {
+                    final t = esc(op.text)
+                    uni << line('eq', '', t)
+                    split << "<div class=\"sr\">${line('eq', '', t)}${line('eq', '', t)}</div>"
+                    i++
+                    continue
+                }
+                final dels = new ArrayList<String>()
+                final ins = new ArrayList<String>()
+                while( i < ops.size() && ops[i].type == LineDiff.Type.DELETE ) dels << ops[i++].text
+                while( i < ops.size() && ops[i].type == LineDiff.Type.INSERT ) ins << ops[i++].text
+                final n = Math.max(dels.size(), ins.size())
+                final ha = new ArrayList<String>()
+                final hb = new ArrayList<String>()
+                for( int k = 0; k < n; k++ ) {
+                    if( k < dels.size() && k < ins.size() ) {
+                        final w = wordPair(dels[k], ins[k])
+                        ha << w[0]; hb << w[1]
+                    }
+                    else {
+                        if( k < dels.size() ) ha << esc(dels[k])
+                        if( k < ins.size() ) hb << esc(ins[k])
+                    }
+                }
+                ha.each { String h -> uni << line('del', 'A', h) }
+                hb.each { String h -> uni << line('ins', 'B', h) }
+                for( int k = 0; k < n; k++ ) {
+                    final left = k < ha.size() ? line('del', 'A', ha[k]) : line('empty', '', '')
+                    final right = k < hb.size() ? line('ins', 'B', hb[k]) : line('empty', '', '')
+                    split << "<div class=\"sr\">${left}${right}</div>"
+                }
+            }
+        }
+        return """\
+      <div class="dv">
+        <div class="dv-inline code">${uni}</div>
+        <div class="dv-split code"><div class="sr sr-head"><div>${tag('a')} ${esc(nameA)}</div><div>${tag('b')} ${esc(nameB)}</div></div>${split}</div>
+      </div>
+"""
     }
 
     // ------------------------------------------------- processes + software
@@ -817,7 +913,7 @@ ${body}    </div>
             if( pd?.added ) return "${name} runs only in ${r.tag('b')} (${pd.countB} task${pd.countB == 1 ? '' : 's'})".toString()
             if( pd?.removed ) return "${name} runs only in ${r.tag('a')} (${pd.countA} task${pd.countA == 1 ? '' : 's'})".toString()
             if( pd?.renamed ) return "${name} was <span class=\"mono\">${esc(pd.renamedFrom)}</span>".toString()
-            if( softwareChanged ) return "${name} ${softwareShort(sw)}".toString()
+            if( softwareChanged ) return "${name}: ${softwareChange(sw)}".toString()
             return "${name} tasks ${pd.countA} &rarr; ${pd.countB}".toString()
         }
     }
@@ -838,10 +934,11 @@ ${body}    </div>
         final changed = rows.findAll { ProcRow r -> r.changed }
         final same = rows.findAll { ProcRow r -> !r.changed }
         sb << '<section id="processes" class="section">\n'
-        sb << heading('Processes &amp; software', "${changed.size()} differ")
+        sb << heading('Processes &amp; software', "${changed.size()} differ",
+                'Task counts per process, and the container image and Conda package spec each process ran with, read from the run cache. <em>new tool version</em> means a tool\'s version changed; <em>image rebuilt</em> means the image changed while the tools and versions it names did not (e.g. a new Wave build); <em>different tools</em> means the tools themselves changed. Hover a tool name for the full image. Renamed processes are inferred from what each process ran, not from its name alone; their tasks are matched across the rename in every other section.')
         if( changed ) {
             sb << '  <table class="proc">\n'
-            sb << '    <thead><tr><th>Process</th><th>Tasks</th><th>Software</th><th></th></tr></thead>\n  <tbody>\n'
+            sb << '    <thead><tr><th>Process</th><th>Tasks</th><th>Software</th><th>Change</th></tr></thead>\n  <tbody>\n'
             changed.each { ProcRow r -> sb << procRow(r) }
             sb << '  </tbody>\n  </table>\n'
         }
@@ -849,47 +946,42 @@ ${body}    </div>
             sb << '  <p class="mode-note">No process or software differences.</p>\n'
         }
         if( same ) {
-            final names = same.collect { ProcRow r -> r.sw && r.sw.containersA ? "${r.process} (${toolName(r.sw.containersA.first())})" : r.process }
-            sb << "  <details class=\"fold\"><summary>= ${same.size()} identical: ${esc(names.join(', '))}</summary>\n"
+            sb << "  <details class=\"fold\">${foldSummary("${same.size()} identical")}\n"
             sb << '    <table class="proc">\n'
-            sb << '      <thead><tr><th>Process</th><th>Tasks</th><th>Software</th><th></th></tr></thead>\n    <tbody>\n'
+            sb << '      <thead><tr><th>Process</th><th>Tasks</th><th>Software</th><th>Change</th></tr></thead>\n    <tbody>\n'
             same.each { ProcRow r -> sb << procRow(r) }
             sb << '    </tbody>\n    </table>\n  </details>\n'
         }
-        final renamed = diff.processes.findAll { ProcessDiff pd -> pd.renamed }
-        if( renamed ) {
-            sb << '  <ul class="mode-note">\n'
-            renamed.each { ProcessDiff pd ->
-                sb << "    <li><code>${esc(pd.renamedFrom)}</code> &rarr; <code>${esc(pd.process)}</code>: ${esc(pd.renameEvidence.join('; '))}</li>\n"
-            }
-            sb << '  </ul>\n'
-        }
-        sb << why('Task counts per process, and the container image and Conda package spec each process ran with, read from the run cache. A software change means the tools (and their versions) differed between the two runs. Renamed processes are inferred from what each process ran, not from its name alone; their tasks are matched across the rename in every other section. Hover a tool name for the full image.')
         sb << '</section>\n'
     }
 
     private String procRow(ProcRow r) {
         final pd = r.pd
         String tasks = '<span class="mu">—</span>'
-        String pill = '<span class="pill unchanged">= same</span>'
-        String rowCls = ''
+        String pill = '<span class="pill unchanged">same</span>'
         if( pd != null ) {
-            tasks = pd.countA == pd.countB ? "${pd.countA} &rarr; ${pd.countB}".toString()
-                    : "${pd.countA == 0 ? '<span class="mu">0</span>' : pd.countA.toString()} &rarr; <strong>${pd.countB}</strong>".toString()
-            if( pd.added ) { pill = '<span class="pill added"><strong>B</strong> only</span>'; rowCls = 'row-added' }
-            else if( pd.removed ) { pill = '<span class="pill removed"><strong>A</strong> only</span>'; rowCls = 'row-removed' }
-            else if( pd.renamed ) { pill = '<span class="pill renamed">renamed</span>'; rowCls = 'row-changed' }
-            else if( pd.changed ) { pill = '<span class="pill changed">~ tasks</span>'; rowCls = 'row-changed' }
+            tasks = pd.countA == pd.countB ? "${pd.countA}".toString()
+                    : "${pd.countA} &rarr; <strong>${pd.countB}</strong>".toString()
+            if( pd.added ) pill = '<span class="pill added"><strong>B</strong> only</span>'
+            else if( pd.removed ) pill = '<span class="pill removed"><strong>A</strong> only</span>'
+            else if( pd.renamed ) pill = '<span class="pill renamed">renamed</span>'
+            else if( pd.changed ) pill = '<span class="pill changed">task count</span>'
         }
         if( r.softwareChanged && (pd == null || pd.unchanged || pd.changed) ) {
-            pill = pd?.changed ? '<span class="pill changed">~ tasks, software</span>' : '<span class="pill changed">~ software</span>'
-            rowCls = 'row-changed'
+            final what = softwareKind(r.sw)
+            pill = pd?.changed ? "<span class=\"pill changed\">task count, ${what}</span>" : "<span class=\"pill changed\">${what}</span>"
         }
         final was = pd?.renamed ? "<span class=\"rename-from\" title=\"${esc(pd.renameEvidence.join('; '))}\">was ${esc(pd.renamedFrom)}</span>" : ''
-        return "    <tr class=\"${rowCls}\"><th class=\"mono\">${esc(r.process)}${was}</th><td class=\"mono\">${tasks}</td><td class=\"mono small\">${softwareCell(r.sw)}</td><td>${pill}</td></tr>\n"
+        return "    <tr><th class=\"mono\">${esc(r.process)}${was}</th><td class=\"mono\">${tasks}</td><td class=\"mono small\">${softwareCell(r.sw)}</td><td>${pill}</td></tr>\n"
     }
 
-    /** Short tool name for a container image: "quay.io/biocontainers/fastqc:0.12.1--hdfd78af_0" → "fastqc 0.12.1". */
+    private static final Pattern VERSION = Pattern.compile(/^v?\d+(\.\d+)+[\w.+-]*$/)
+
+    /**
+     * Short tool name for a container image:
+     * "quay.io/biocontainers/fastqc:0.12.1--hdfd78af_0" → "fastqc 0.12.1".
+     * Tags that are not versions (e.g. a Wave build hash) are dropped.
+     */
     static String toolName(String image) {
         if( !image )
             return '—'
@@ -901,7 +993,7 @@ ${body}    </div>
             name = last.substring(0, colon)
             final t = last.substring(colon + 1)
             final v = t.contains('--') ? t.substring(0, t.indexOf('--')) : t
-            if( v && Character.isDigit(v.charAt(0)) && v.length() < 20 )
+            if( VERSION.matcher(v).matches() )
                 version = v
         }
         // Wave "community" images join their packages with underscores.
@@ -914,25 +1006,46 @@ ${body}    </div>
         return images.collect { String i -> toolName(i) }.join(', ')
     }
 
-    private static String softwareShort(DiffResult.SoftwareDiff sw) {
-        if( sw == null )
-            return ''
+    /** Tool names without versions, to tell a version bump from a tool swap. */
+    private static String toolBase(List<String> images) {
+        return images.collect { String i -> toolName(i).replaceAll(/ v?\d[\w.+-]*$/, '') }.sort().join(',')
+    }
+
+    /** What kind of software change: new tool version, image rebuilt, different tools or conda. */
+    private static String softwareKind(DiffResult.SoftwareDiff sw) {
+        if( sw.containerChanged ) {
+            if( !sw.containersA || !sw.containersB ) return 'different tools'
+            if( toolList(sw.containersA) == toolList(sw.containersB) ) return 'image rebuilt'
+            if( toolBase(sw.containersA) == toolBase(sw.containersB) ) return 'new tool version'
+            return 'different tools'
+        }
+        return 'conda changed'
+    }
+
+    private static String softwareChange(DiffResult.SoftwareDiff sw) {
+        final kind = softwareKind(sw)
+        if( kind == 'image rebuilt' )
+            return "${esc(toolList(sw.containersA))} image rebuilt".toString()
         if( sw.containerChanged )
             return "${shortVal(toolList(sw.containersA) ?: null, 'a')} &rarr; ${shortVal(toolList(sw.containersB) ?: null, 'b')}".toString()
         return "${shortVal(sw.condaA.join(', ') ?: null, 'a')} &rarr; ${shortVal(sw.condaB.join(', ') ?: null, 'b')}".toString()
     }
 
-    /** Software cell: tool names (full image on hover); A → B in run colours when it changed. */
+    /** Software cell: tool names (full image on hover); A → B in run colours when the names changed. */
     private static String softwareCell(DiffResult.SoftwareDiff sw) {
         if( sw == null )
             return '<span class="mu">—</span>'
         final parts = new ArrayList<String>()
         if( sw.containersA || sw.containersB ) {
-            if( !sw.containerChanged )
-                parts << "<span title=\"${esc(sw.containersA.join(', '))}\">${esc(toolList(sw.containersA))}</span>".toString()
+            final la = toolList(sw.containersA)
+            final lb = toolList(sw.containersB)
+            if( !sw.containerChanged || la == lb ) {
+                final String title = sw.containerChanged ? "A: ${sw.containersA.join(', ')}\nB: ${sw.containersB.join(', ')}".toString() : sw.containersA.join(', ')
+                parts << "<span title=\"${esc(title)}\">${esc(la ?: lb)}</span>".toString()
+            }
             else {
-                final a = sw.containersA ? "<mark class=\"ma\" title=\"${esc(sw.containersA.join(', '))}\">${esc(toolList(sw.containersA))}</mark>" : '<span class="mu">—</span>'
-                final b = sw.containersB ? "<mark class=\"mb\" title=\"${esc(sw.containersB.join(', '))}\">${esc(toolList(sw.containersB))}</mark>" : '<span class="mu">—</span>'
+                final a = sw.containersA ? "<mark class=\"ma\" title=\"${esc(sw.containersA.join(', '))}\">${esc(la)}</mark>" : '<span class="mu">—</span>'
+                final b = sw.containersB ? "<mark class=\"mb\" title=\"${esc(sw.containersB.join(', '))}\">${esc(lb)}</mark>" : '<span class="mu">—</span>'
                 parts << "${a} &rarr; ${b}".toString()
             }
         }
@@ -955,14 +1068,15 @@ ${body}    </div>
         final thr = trim(diff.perfThreshold)
         final slower = diff.regressions.count { RegressionDiff r -> r.regression } as int
         final faster = diff.regressions.size() - slower
-        sb << heading('Performance', diff.regressions ? "${slower} slower · ${faster} faster" : null)
+        sb << heading('Performance', diff.regressions ? "${slower} slower · ${faster} faster in B" : null,
+                "Task metrics that changed by &ge; ${esc(thr)}% between the runs. Each row is an arrow from ${tag('a')} to ${tag('b')} on a shared log scale; the label sits next to B and says how B compares with A. <em>Same work</em> marks tasks whose cache hash is identical, so the cost change is environmental rather than a different computation. On narrow screens the plot is replaced by the table.")
         if( diff.regressions.isEmpty() ) {
             sb << "  <p class=\"mode-note\">No task metric (realtime, peak RSS, peak VMEM) changed by &ge; ${esc(thr)}% between the runs.</p>\n"
             sb << '</section>\n'
             return
         }
         // One dumbbell plot per metric (they have different units), then the
-        // exact values as a folded table.
+        // exact values as a folded table (open, with the plots hidden, on phones).
         final byMetric = new LinkedHashMap<String, List<RegressionDiff>>()
         diff.regressions.each { RegressionDiff r ->
             List<RegressionDiff> l = byMetric.get(r.metric)
@@ -970,9 +1084,9 @@ ${body}    </div>
             l.add(r)
         }
         byMetric.each { String metric, List<RegressionDiff> rows -> sb << regressionPlot(rows) }
-        sb << '  <details class="fold"><summary>Values table</summary>\n'
+        sb << "  <details class=\"fold values-fold\">${foldSummary('Values table')}\n"
         sb << '  <table class="proc">\n'
-        sb << "    <thead><tr><th>Task</th><th>Metric</th>${runTh('a')}${runTh('b')}<th>Change</th><th>Same work</th></tr></thead>\n  <tbody>\n"
+        sb << "    <thead><tr><th>Task</th><th>Metric</th>${runTh('a')}${runTh('b')}<th>B compared with A</th><th>Same work</th></tr></thead>\n  <tbody>\n"
         diff.regressions.each { RegressionDiff r ->
             sb << "    <tr><th class=\"mono\">${esc(r.taskKey)}</th>"
             sb << "<td>${esc(r.label)}</td>"
@@ -982,7 +1096,6 @@ ${body}    </div>
             sb << "<td>${r.sameHash ? '✓' : ''}</td></tr>\n"
         }
         sb << '  </tbody>\n  </table>\n  </details>\n'
-        sb << why("Task metrics that changed by &ge; ${esc(thr)}% between the runs. Each row is an arrow from ${tag('a')} to ${tag('b')} on a shared log scale; the label sits next to B with the fold change. <em>Same work</em> marks tasks whose cache hash is identical, so the cost change is environmental rather than a different computation.")
         sb << '</section>\n'
     }
 
@@ -1003,25 +1116,19 @@ ${body}    </div>
         return (r >= 10 ? String.format(Locale.ROOT, '%.0f', r) : String.format(Locale.ROOT, '%.1f', r)) + '×'
     }
 
-    /** "▲ 2.4× slower" verdict pill for a regression row. */
+    /** "B 2.4× slower" verdict pill for a regression row. */
     private static String verdictPill(RegressionDiff r) {
         final worse = r.regression
-        final time = isTimeMetric(r.metric)
-        final word = worse ? (time ? 'slower' : 'heavier') : (time ? 'faster' : 'lighter')
-        final f = foldText(r.valueA, r.valueB) ?: Format.signedPct(r.pctDelta)
-        final text = f == 'new' || f == 'gone' ? "${word}, from ${worse ? 'zero' : 'non-zero'}" : "${f} ${word}"
-        return "<span class=\"vp ${worse ? 'slow' : 'fast'}\"><i>${worse ? '▲' : '▼'}</i>${esc(text)}</span>".toString()
+        return "<span class=\"vp ${worse ? 'slow' : 'fast'}\"><i>${worse ? '▲' : '▼'}</i>${esc(pillLabel(r))}</span>".toString()
     }
 
-    /** "17.3s → 23.8s ▲ 1.4× slower"-style suffix used in the run cards. */
-    private static String ratioText(Long a, Long b, String up, String down, boolean pill) {
+    /** "▲ B 1.4× slower"-style pill used in the run cards. */
+    private static String ratioText(Long a, Long b) {
         final f = foldText(a, b)
         if( f == null || a == b )
             return ''
         final worse = b > a
-        if( !pill )
-            return "${f} ${worse ? up : down}".toString()
-        return "<span class=\"vp ${worse ? 'slow' : 'fast'} small\"><i>${worse ? '▲' : '▼'}</i>${esc(f)} ${worse ? up : down}</span>".toString()
+        return "<span class=\"vp ${worse ? 'slow' : 'fast'} small\"><i>${worse ? '▲' : '▼'}</i>B ${esc(f)} ${worse ? 'slower' : 'faster'}</span>".toString()
     }
 
     // Geometry for the dumbbell plot (user-space SVG units).
@@ -1036,8 +1143,8 @@ ${body}    </div>
      * Render one metric's flagged rows as an inline-SVG dumbbell plot: an arrow
      * from the Run A value (blue dot) to the Run B value (orange dot) on a
      * shared log scale, grouped by process. The label always sits next to B, on
-     * whichever side B lands, and carries the verdict: the B value, a ▲/▼ icon
-     * and the fold change in words, coloured slower (red) or faster (teal).
+     * whichever side B lands, and carries the verdict: the values, a ▲/▼ icon
+     * and how B compares in words, coloured slower (red) or faster (teal).
      * Like the DAG diagram it needs no JS or external assets.
      */
     private String regressionPlot(List<RegressionDiff> regressions) {
@@ -1088,7 +1195,6 @@ ${body}    </div>
         svg << "    <div class=\"rp-title\">${esc(rows.first().label)}</div>\n"
         svg << "    <svg class=\"rp-svg\" viewBox=\"0 0 ${RP_W} ${h}\" width=\"${RP_W}\" height=\"${h}\" role=\"img\" aria-label=\"${esc(rows.first().label)}: Run A to Run B per task\">\n"
         svg << '      <defs><marker id="rp-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" markerUnits="userSpaceOnUse" orient="auto"><path class="rp-ahp" d="M0 0L10 5L0 10z"/></marker></defs>\n'
-        // Gridlines at 1-2-5 steps across the domain.
         niceTicks(lgLo, lgHi).each { double v ->
             final x = fmt(scale(Math.round(v) as Long) as double)
             svg << "      <line class=\"rp-grid\" x1=\"${x}\" y1=\"${RP_TOP - 8}\" x2=\"${x}\" y2=\"${h - 4}\"/>"
@@ -1104,10 +1210,9 @@ ${body}    </div>
                 final xa = scale(r.valueA) as double
                 final xb = scale(r.valueB) as double
                 final d = xb >= xa ? 1 : -1
-                final rowLabel = rowName(r)
                 final title = "${r.taskKey} — ${r.label}: ${Format.orNa(r.displayA)} → ${Format.orNa(r.displayB)} (${Format.signedPct(r.pctDelta)})${r.sameHash ? ', same work' : ''}".toString()
                 svg << "      <g class=\"rp-row ${r.regression ? 'worse' : 'better'}\"><title>${esc(title)}</title>"
-                svg << "<text class=\"rp-lbl\" x=\"16\" y=\"${y + 4}\">${esc(rowLabel)}</text>"
+                svg << "<text class=\"rp-lbl\" x=\"16\" y=\"${y + 4}\">${esc(rowName(r))}</text>"
                 if( r.sameHash )
                     svg << "<text class=\"rp-same\" x=\"${RP_LABEL_W - 8}\" y=\"${y + 4}\" text-anchor=\"end\">= same work</text>"
                 if( Math.abs(xb - xa) > 12 )
@@ -1146,11 +1251,12 @@ ${body}    </div>
         return key.length() > 24 ? key.substring(0, 23) + '…' : key
     }
 
+    /** "B 2.4× slower": always names B, the run being compared with A. */
     private static String pillLabel(RegressionDiff r) {
         final time = isTimeMetric(r.metric)
         final word = r.regression ? (time ? 'slower' : 'heavier') : (time ? 'faster' : 'lighter')
         final f = foldText(r.valueA, r.valueB)
-        return (f == null || f == 'new' || f == 'gone') ? "${word}, from zero".toString() : "${f} ${word}".toString()
+        return (f == null || f == 'new' || f == 'gone') ? "B ${word}, from zero".toString() : "B ${f} ${word}".toString()
     }
 
     private static double labelWidth(RegressionDiff r) {
@@ -1178,11 +1284,12 @@ ${body}    </div>
     // ------------------------------------------------------------ efficiency
 
     private void renderEfficiency(StringBuilder sb, DiffResult diff) {
-        // No nav entry without data, so no section either (it would only show on mobile).
+        // No nav entry without data, so no section either.
         if( !diff.hasEfficiency() )
             return
         sb << '<section id="efficiency" class="section">\n'
-        sb << '  <h2>Resource efficiency</h2>\n'
+        sb << heading('Resource efficiency', null,
+                'Peak measured CPU / memory versus what each process <em>requested</em>, read from the run cache. <strong>over-provisioned</strong> = used under 50% of the reservation (wasted allocation); <strong>tight</strong> = used 90%+ of it (risk of OOM kills or CPU throttling). Informational only &mdash; this never affects the identical verdict.')
         sb << '  <table class="proc">\n'
         sb << "    <thead><tr><th>Process</th><th>CPU eff. ${tag('a')}</th><th>CPU eff. ${tag('b')}</th><th>CPU</th>"
         sb << "<th>Mem eff. ${tag('a')}</th><th>Mem eff. ${tag('b')}</th><th>Mem</th></tr></thead>\n  <tbody>\n"
@@ -1196,19 +1303,35 @@ ${body}    </div>
             sb << "<td>${effPill(e.memClassB() ?: e.memClassA())}</td></tr>\n"
         }
         sb << '  </tbody>\n  </table>\n'
-        sb << why('Peak measured CPU / memory versus what each process <em>requested</em>, read from the run cache. <strong>over-provisioned</strong> = used under 50% of the reservation (wasted allocation); <strong>tight</strong> = used 90%+ of it (risk of OOM kills or CPU throttling). Informational only &mdash; this never affects the identical verdict.')
         sb << '</section>\n'
     }
 
-    /** Efficiency class pill: tight (solid, a risk), over-provisioned (outlined), right-sized (dashed). */
+    /** Efficiency class pill: tight (amber, a risk), over-provisioned (outlined), right-sized (dashed). */
     private static String effPill(String cls) {
         if( cls == null )
             return '<span class="mono">—</span>'
         if( cls == 'tight' )
-            return '<span class="pill fail">⚠ tight</span>'
+            return '<span class="pill warn">tight</span>'
         if( cls == 'over' )
             return '<span class="pill changed">over-provisioned</span>'
         return '<span class="pill unchanged">right-sized</span>'
+    }
+
+    // ---------------------------------------------------------------- lists
+
+    /**
+     * An expandable row in a list: a chevron, then the given cells, then a
+     * hidden body. Used for tasks, output files and logs so they read as one
+     * table rather than separate panels.
+     */
+    private static String listRow(String cls, String cells, String body, String extraAttr = '') {
+        return """\
+    <div class="trow ${cls}"${extraAttr}>
+      <div class="trow-hdr" role="button" tabindex="0" aria-expanded="false" onclick="toggleTask(this)"><span class="chev">▸</span>${cells}</div>
+      <div class="trow-body">
+${body}      </div>
+    </div>
+"""
     }
 
     // ------------------------------------------------------------- outputs
@@ -1226,54 +1349,55 @@ ${body}    </div>
     /** One section of per-task file comparisons (outputs or staged inputs). */
     private void renderTaskFiles(StringBuilder sb, String id, String title, String noun, String note, List<DiffResult.OutputDiff> diffs) {
         final changed = diffs.findAll { DiffResult.OutputDiff od -> od.hasChanges() }
+        final same = diffs.findAll { DiffResult.OutputDiff od -> !od.hasChanges() }
         final nFiles = changed.sum(0) { DiffResult.OutputDiff od -> od.files.count { it.kind != Kind.UNCHANGED } } as int
         sb << "<section id=\"${id}\" class=\"section\">\n"
-        sb << heading(title, changed ? "${plural(nFiles, 'file differs', 'files differ')} in ${plural(changed.size(), 'task', 'tasks')}" : null)
+        final about = "Each task's ${noun} files, matched by path and compared by size and content hash; text files that changed also get a line diff. Click a row to see its files." + (note ? " ${esc(note)}" : '')
+        sb << heading(title, changed ? "${plural(nFiles, 'file differs', 'files differ')} in ${plural(changed.size(), 'task', 'tasks')}" : null, about, changed.any { DiffResult.OutputDiff od -> od.files.any { it.hasLineDiff() } })
         if( changed.isEmpty() ) {
             sb << "  <p class=\"mode-note\">No ${noun}-file differences were detected across the compared tasks.</p>\n"
-            if( note ) sb << why(esc(note))
             sb << '</section>\n'
             return
         }
-        changed.eachWithIndex { DiffResult.OutputDiff od, int i ->
+        sb << '  <div class="tlist">\n'
+        sb << '    <div class="tlist-head"><span></span><span>Task</span><span>Files</span><span>Process</span></div>\n'
+        changed.each { DiffResult.OutputDiff od ->
             final files = od.files.findAll { it.kind != Kind.UNCHANGED }
-            final same = od.files.size() - files.size()
-            // Collapsed, the header still says what's inside.
+            final sameFiles = od.files.findAll { it.kind == Kind.UNCHANGED }
             final counts = new ArrayList<String>()
             final c = files.count { it.kind == Kind.CHANGED } as int
             final a = files.count { it.kind == Kind.REMOVED } as int
             final b = files.count { it.kind == Kind.ADDED } as int
             if( c ) counts << "${c} changed".toString()
-            if( a ) counts << "${a} A only".toString()
-            if( b ) counts << "${b} B only".toString()
-            if( same ) counts << "${same} same".toString()
-            final preview = files.take(2).collect { DiffResult.OutputFileDiff f -> f.path }.join(', ') + (files.size() > 2 ? ', …' : '')
-            sb << "  <div class=\"task changed${i == 0 ? ' open' : ''}\">\n"
-            sb << '    <div class="task-hdr" onclick="toggleTask(this)">\n'
-            sb << "      <span class=\"task-key mono\">${esc(od.taskKey)}</span>\n"
-            sb << "      <span class=\"task-sum\">${plural(od.files.size(), 'file', 'files')} · ${counts.join(' · ')} <span class=\"mono\">${esc(preview)}</span></span>\n"
-            sb << '      <span class="chev">▸</span>\n'
-            sb << '    </div>\n'
-            sb << '    <div class="task-body">\n'
-            sb << fileTable(files)
+            if( a ) counts << "${a} only in A".toString()
+            if( b ) counts << "${b} only in B".toString()
+            if( sameFiles ) counts << "${sameFiles.size()} same".toString()
+            final body = new StringBuilder()
+            body << fileTable(files)
             files.findAll { it.kind == Kind.CHANGED && it.hasLineDiff() }.each { DiffResult.OutputFileDiff f ->
-                sb << fileDiffHead(f)
-                sb << logDiffPre(f.ops)
+                body << fileDiffHead(f)
+                body << diffView([f.ops])
             }
-            sb << '    </div>\n  </div>\n'
+            if( sameFiles ) {
+                body << "      <details class=\"fold\">${foldSummary("${sameFiles.size()} identical file${sameFiles.size() == 1 ? '' : 's'}")}"
+                body << "<ul class=\"plain-list mono\">${sameFiles.collect { "<li>${esc(it.path)}</li>" }.join('')}</ul></details>\n"
+            }
+            sb << listRow('changed', "<span class=\"task-key mono\">${esc(od.taskKey)}</span><span class=\"task-sum\">${counts.join(' · ')}</span><span class=\"task-proc\">${esc(od.process)}</span>", body.toString())
         }
-        if( note ) sb << why(esc(note))
+        sb << '  </div>\n'
+        if( same )
+            sb << "  <details class=\"fold\">${foldSummary("${same.size()} task${same.size() == 1 ? '' : 's'} with identical ${noun}s")}<ul class=\"plain-list mono\">${same.collect { DiffResult.OutputDiff od -> "<li>${esc(od.taskKey)}</li>" }.join('')}</ul></details>\n"
         sb << '</section>\n'
     }
 
     /** File rows: path, kind pill, size A → B (and hash when the size is equal). */
     private String fileTable(List<DiffResult.OutputFileDiff> files) {
         final t = new StringBuilder()
-        t << "      <table class=\"kv files\"><thead><tr><th>File</th><th></th>${runTh('a')}${runTh('b')}</tr></thead><tbody>\n"
+        t << "      <table class=\"kv files\"><thead><tr><th>File</th><th>Change</th>${runTh('a')}${runTh('b')}</tr></thead><tbody>\n"
         files.each { DiffResult.OutputFileDiff f ->
             final pill = f.kind == Kind.ADDED ? '<span class="pill added"><strong>B</strong> only</span>'
                     : (f.kind == Kind.REMOVED ? '<span class="pill removed"><strong>A</strong> only</span>'
-                    : (f.hasLineDiff() ? "<span class=\"pill changed\">~ ${f.linesRemoved() + f.linesAdded()} lines</span>" : '<span class="pill changed">~ content</span>'))
+                    : (f.hasLineDiff() ? "<span class=\"pill changed\">${f.linesRemoved() + f.linesAdded()} lines</span>" : '<span class="pill changed">content</span>'))
             final gz = f.decompressed ? ' <span class="tag-auto" title="Both files are gzip; compared by decompressed content">gunzipped</span>' : ''
             t << "        <tr><th class=\"mono\">${esc(f.path)}${gz}</th><td>${pill}</td>"
             t << "<td class=\"mono small\">${esc(sizeCell(f.sizeA, f.hashA))}</td>"
@@ -1299,30 +1423,32 @@ ${body}    </div>
      * Published-outputs section: a run-level comparison of the two
      * {@code publishDir}/{@code outdir} trees. Unlike {@link #renderOutputs},
      * published files are not grouped per task (they are not reliably
-     * attributable to one), so every changed file is listed in a single table.
+     * attributable to one), so each changed file is one expandable row.
      */
     private void renderPublished(StringBuilder sb, DiffResult diff) {
         if( !diff.diffPublished )
             return
         final pd = diff.published
-        final changed = pd == null ? [] as List<DiffResult.OutputFileDiff> : pd.files.findAll { DiffResult.OutputFileDiff f -> f.kind != Kind.UNCHANGED }
+        final all = pd == null ? [] as List<DiffResult.OutputFileDiff> : pd.files
+        final changed = all.findAll { DiffResult.OutputFileDiff f -> f.kind != Kind.UNCHANGED }
+        final same = all.findAll { DiffResult.OutputFileDiff f -> f.kind == Kind.UNCHANGED }
         sb << '<section id="published" class="section">\n'
-        sb << heading('Published outputs', changed ? plural(changed.size(), 'file differs', 'files differ') : null)
+        sb << heading('Published outputs', changed ? plural(changed.size(), 'file differs', 'files differ') : null,
+                'The two runs\' published output directories compared file by file.' + (diff.publishedNote ? " ${esc(diff.publishedNote)}" : ''),
+                changed.any { it.hasLineDiff() })
         if( changed.isEmpty() ) {
             sb << '  <p class="mode-note">No published-output differences were detected between the two directories.</p>\n'
-            if( diff.publishedNote ) sb << why(esc(diff.publishedNote))
             sb << '</section>\n'
             return
         }
-        sb << '  <div class="task changed open">\n'
-        sb << '    <div class="task-body">\n'
         sb << fileTable(changed)
         changed.findAll { it.kind == Kind.CHANGED && it.hasLineDiff() }.each { DiffResult.OutputFileDiff f ->
-            sb << fileDiffHead(f)
-            sb << logDiffPre(f.ops)
+            sb << "  <details class=\"fold\">${foldSummary("Line diff: <span class=\"mono\">${esc(f.path)}</span>")}\n"
+            sb << diffView([f.ops])
+            sb << '  </details>\n'
         }
-        sb << '    </div>\n  </div>\n'
-        if( diff.publishedNote ) sb << why(esc(diff.publishedNote))
+        if( same )
+            sb << "  <details class=\"fold\">${foldSummary("${same.size()} identical file${same.size() == 1 ? '' : 's'}")}<ul class=\"plain-list mono\">${same.collect { "<li>${esc(it.path)}</li>" }.join('')}</ul></details>\n"
         sb << '</section>\n'
     }
 
@@ -1338,66 +1464,47 @@ ${body}    </div>
     private void renderLogs(StringBuilder sb, DiffResult diff) {
         if( !diff.diffLogs )
             return
+        // Same order as the comparator (by process, then task), so a process's
+        // tasks stay together.
         final changed = diff.logs.findAll { DiffResult.LogDiff ld -> ld.hasChanges() }
+        final same = diff.logs.findAll { DiffResult.LogDiff ld -> !ld.hasChanges() }
         sb << '<section id="logs" class="section">\n'
-        sb << heading('Task logs', changed ? "${changed.size()} differ" : null)
+        sb << heading('Task logs', changed ? "${changed.size()} differ" : null,
+                'Each task\'s <code>.command.out</code>, <code>.command.err</code> and <code>.command.log</code>, with its exit code and status. Logs legitimately vary between runs, so this section is informational. Click a row to see its log diffs.' + (diff.logsNote ? " ${esc(diff.logsNote)}" : ''),
+                !changed.isEmpty())
         if( changed.isEmpty() ) {
             sb << '  <p class="mode-note">No task log differences were detected across the compared tasks.</p>\n'
-            if( diff.logsNote ) sb << why(esc(diff.logsNote))
             sb << '</section>\n'
             return
         }
-        // Failures first; their error lines are shown without opening anything.
-        final ordered = changed.findAll { DiffResult.LogDiff ld -> ld.failure } + changed.findAll { DiffResult.LogDiff ld -> !ld.failure }
-        ordered.each { DiffResult.LogDiff ld ->
+        sb << '  <div class="tlist">\n'
+        sb << '    <div class="tlist-head"><span></span><span>Task</span><span>What differs</span><span>Process</span></div>\n'
+        changed.each { DiffResult.LogDiff ld ->
             final failedSide = DiffResult.failedExit(ld.exitB) ? 'b' : (DiffResult.failedExit(ld.exitA) ? 'a' : null)
-            sb << "  <div class=\"task ${ld.failure ? 'failure' : 'changed'}\">\n"
-            sb << '    <div class="task-hdr" onclick="toggleTask(this)">\n'
-            if( ld.failure )
-                sb << '      <span class="pill fail">✕</span>\n'
-            sb << "      <span class=\"task-key mono\">${esc(ld.taskKey)}</span>\n"
             final bits = new ArrayList<String>()
-            if( failedSide ) bits << "failed in ${tag(failedSide)}".toString()
+            if( failedSide ) bits << "<span class=\"fail-mark\">✕ failed in ${failedSide.toUpperCase()}</span>".toString()
             if( ld.exitChanged ) bits << "exit ${esc(ld.exitA ?: Format.NA)} &rarr; ${esc(ld.exitB ?: Format.NA)}".toString()
-            if( ld.statusChanged ) bits << "status ${esc(ld.statusA ?: Format.NA)} &rarr; ${esc(ld.statusB ?: Format.NA)}".toString()
             bits << ld.changedLogs().collect { DiffResult.LogFileDiff f -> f.name }.join(', ')
-            sb << "      <span class=\"task-sum\">${bits.findAll().join(' · ')}</span>\n"
-            sb << '      <span class="chev">▸</span>\n'
-            sb << '    </div>\n'
-            if( failedSide ) {
-                final lines = errorLines(ld, 3)
-                if( lines ) {
-                    sb << '    <div class="err-preview"><pre>'
-                    lines.each { String l -> sb << "<span class=\"cl ${failedSide == 'b' ? 'ins' : 'del'}\"><span class=\"gutter\">${failedSide.toUpperCase()}</span>${esc(l)}</span>" }
-                    sb << '</pre></div>\n'
-                }
-            }
-            sb << '    <div class="task-body">\n'
+            final body = new StringBuilder()
             ld.changedLogs().each { DiffResult.LogFileDiff f ->
                 final label = f.kind == Kind.ADDED ? '<span class="pill added"><strong>B</strong> only</span>'
-                        : (f.kind == Kind.REMOVED ? '<span class="pill removed"><strong>A</strong> only</span>' : '<span class="pill changed">~ changed</span>')
-                sb << "      <div class=\"log-file\"><span class=\"mono\">${esc(f.name)}</span> ${label}"
+                        : (f.kind == Kind.REMOVED ? '<span class="pill removed"><strong>A</strong> only</span>' : '<span class="pill changed">changed</span>')
+                body << "      <div class=\"log-file\"><span class=\"mono\">${esc(f.name)}</span> ${label}"
                 if( f.truncated )
-                    sb << ' <span class="tag-auto" title="Tailed to the line cap">tailed</span>'
-                sb << "</div>\n"
-                sb << logDiffPre(f.ops)
+                    body << ' <span class="tag-auto" title="Tailed to the line cap">tailed</span>'
+                body << "</div>\n"
+                body << diffView([f.ops])
             }
-            sb << '    </div>\n  </div>\n'
+            if( ld.statusChanged )
+                body << "      <p class=\"mu small\">Status ${esc(ld.statusA ?: Format.NA)} &rarr; ${esc(ld.statusB ?: Format.NA)}</p>\n"
+            sb << listRow(ld.failure ? 'failure' : 'changed',
+                    "<span class=\"task-key mono\">${esc(ld.taskKey)}</span><span class=\"task-sum\">${bits.findAll().join(' · ')}</span><span class=\"task-proc\">${esc(ld.process)}</span>",
+                    body.toString())
         }
-        if( diff.logsNote ) sb << why(esc(diff.logsNote))
+        sb << '  </div>\n'
+        if( same )
+            sb << "  <details class=\"fold\">${foldSummary("${same.size()} task${same.size() == 1 ? '' : 's'} with identical logs")}<ul class=\"plain-list mono\">${same.collect { DiffResult.LogDiff ld -> "<li>${esc(ld.taskKey)}</li>" }.join('')}</ul></details>\n"
         sb << '</section>\n'
-    }
-
-    /** Render diff ops as a single unified pane: Run A lines (blue) and Run B lines (orange), lettered in the gutter. */
-    private String logDiffPre(List<LineDiff.Op> ops) {
-        final body = new StringBuilder()
-        ops.each { LineDiff.Op op ->
-            final cls = op.type == LineDiff.Type.INSERT ? 'ins'
-                    : (op.type == LineDiff.Type.DELETE ? 'del' : 'eq')
-            final g = op.type == LineDiff.Type.INSERT ? 'B' : (op.type == LineDiff.Type.DELETE ? 'A' : ' ')
-            body << "<span class=\"cl ${cls}\"><span class=\"gutter\">${g}</span>${esc(op.text)}</span>"
-        }
-        return "      <div class=\"code-diff unified\"><div class=\"code-col wide\"><pre>${body}</pre></div></div>\n"
     }
 
     // ----------------------------------------------------------------- dag
@@ -1407,15 +1514,13 @@ ${body}    </div>
             return
         final changed = diff.dag.findAll { DiffResult.DagEdgeDiff d -> d.isAdded() || d.isRemoved() }
         sb << '<section id="dag" class="section">\n'
-        sb << heading('Process wiring', changed ? plural(changed.size(), 'edge differs', 'edges differ') : null)
+        sb << heading('Process wiring', changed ? plural(changed.size(), 'edge differs', 'edges differ') : null,
+                'Which process feeds which, from each run\'s DAG. <em>Changes</em> shows both runs in one graph: wiring only in Run B is solid orange and drawn below the shared graph, wiring only in Run A is dashed blue. The other tabs show each run\'s own graph.' + (diff.dagNote ? " ${esc(diff.dagNote)}" : ''))
         if( changed.isEmpty() ) {
             sb << '  <p class="mode-note">No process&rarr;process wiring differences were detected.</p>\n'
-            if( diff.dagNote ) sb << why(esc(diff.dagNote))
             sb << '</section>\n'
             return
         }
-        // Three views of the same wiring: the union DAG with run-only edges
-        // marked in place (Changes), plus each run's own graph.
         final edgesA = runEdges(diff.dag, 'a')
         final edgesB = runEdges(diff.dag, 'b')
         sb << '  <div class="tabset">\n'
@@ -1434,9 +1539,9 @@ ${body}    </div>
         sb << dagPanel(edgesB, 'Run B')
         sb << '    </div>\n'
         sb << '  </div>\n'
-        sb << "  <details class=\"fold\"><summary>Edge list (${changed.size()} changed)</summary>\n"
+        sb << "  <details class=\"fold\">${foldSummary("Edge list (${changed.size()} changed)")}\n"
         sb << '  <table class="proc">\n'
-        sb << '    <thead><tr><th>Producer</th><th>Consumer</th><th></th></tr></thead>\n  <tbody>\n'
+        sb << '    <thead><tr><th>Producer</th><th>Consumer</th><th>Change</th></tr></thead>\n  <tbody>\n'
         changed.each { DiffResult.DagEdgeDiff d ->
             final pill = d.isAdded() ? '<span class="pill added"><strong>B</strong> only</span>' : '<span class="pill removed"><strong>A</strong> only</span>'
             sb << "    <tr><th class=\"mono\">${esc(d.from())}</th>"
@@ -1444,7 +1549,6 @@ ${body}    </div>
             sb << "<td>${pill}</td></tr>\n"
         }
         sb << '  </tbody>\n  </table>\n  </details>\n'
-        if( diff.dagNote ) sb << why(esc(diff.dagNote))
         sb << '</section>\n'
     }
 
@@ -1452,8 +1556,7 @@ ${body}    </div>
      * Project the union DAG down to a single run's own wiring: keep the edges
      * that existed in that run ({@code a} → unchanged + removed; {@code b} →
      * unchanged + added) and re-tag them all as {@link Kind#UNCHANGED} so the
-     * per-run view renders neutrally — it shows the topology as it was, not a
-     * diff against the other run.
+     * per-run view renders neutrally.
      */
     private static List<DiffResult.DagEdgeDiff> runEdges(List<DiffResult.DagEdgeDiff> all, String side) {
         final keep = side == 'a' ? [Kind.UNCHANGED, Kind.REMOVED] : [Kind.UNCHANGED, Kind.ADDED]
@@ -1482,16 +1585,17 @@ ${body}    </div>
     /**
      * Render the union DAG (edges present in either run) as a self-contained,
      * inline SVG node-link diagram. Edges and nodes that exist in only one run
-     * take that run's colour and are labelled on the graph: Run B only is solid
-     * orange, Run A only is dashed blue, so line style also tells them apart.
-     * Layout is a lightweight longest-path layering (columns = topological
-     * depth), computed here so the SVG needs no JS or external libs.
+     * take that run's colour: Run B only is solid orange, Run A only is dashed
+     * blue, and nodes are labelled "A only" / "B only". Nodes found only in
+     * Run B are laid out in a band below the shared graph, so the B-only wiring
+     * loops down to them and never hides a dashed A-only edge. Layout is a
+     * longest-path layering (columns = topological depth), computed here so the
+     * SVG needs no JS or external libs.
      *
-     * <p>When {@code diffLegend} is false the legend is omitted — used by the
-     * per-run views, which render every edge neutrally.
+     * <p>When {@code diffLegend} is false the legend and labels are omitted —
+     * used by the per-run views, which render every edge neutrally.
      */
     private String dagSvg(List<DiffResult.DagEdgeDiff> edges, boolean diffLegend = true) {
-        // Collect nodes in first-seen order and build the combined adjacency.
         final nodes = new LinkedHashSet<String>()
         final succ = new LinkedHashMap<String, List<String>>()
         final indeg = new HashMap<String, Integer>()
@@ -1514,9 +1618,9 @@ ${body}    </div>
         }
         if( nodes.isEmpty() )
             return ''
+        final statusOf = { String n -> (inA.contains(n) && inB.contains(n)) ? 'eq' : (inB.contains(n) ? 'add' : 'rem') }
 
-        // Longest-path layering (Kahn): layer[v] = max(layer[pred]+1). Any node
-        // left unresolved by a stray cycle simply keeps layer 0 and is still drawn.
+        // Longest-path layering (Kahn). Nodes left by a stray cycle keep layer 0.
         final layer = new HashMap<String, Integer>()
         nodes.each { String n -> layer.put(n, 0) }
         final deg = new HashMap<String, Integer>(indeg)
@@ -1533,27 +1637,34 @@ ${body}    </div>
             }
         }
 
-        // Bucket nodes by layer (first-seen order preserved) and assign coords.
-        final byLayer = new LinkedHashMap<Integer, List<String>>()
-        nodes.each { String n ->
+        // Rows: shared and A-only nodes fill the main band (shared first);
+        // B-only nodes go in a band below it, so B's new wiring loops down.
+        final mainBy = new LinkedHashMap<Integer, List<String>>()
+        final lowBy = new LinkedHashMap<Integer, List<String>>()
+        final ordered = new ArrayList<String>(nodes.findAll { String n -> statusOf(n) == 'eq' })
+        ordered.addAll(nodes.findAll { String n -> statusOf(n) == 'rem' })
+        ordered.addAll(nodes.findAll { String n -> statusOf(n) == 'add' })
+        ordered.each { String n ->
+            final band = diffLegend && statusOf(n) == 'add' ? lowBy : mainBy
             final l = layer.get(n)
-            List<String> col = byLayer.get(l)
-            if( col == null ) { col = new ArrayList<String>(); byLayer.put(l, col) }
+            List<String> col = band.get(l)
+            if( col == null ) { col = new ArrayList<String>(); band.put(l, col) }
             col.add(n)
         }
+        final mainRows = mainBy.values().collect { List<String> c -> c.size() }.max() ?: 0
+        final lowRows = lowBy.values().collect { List<String> c -> c.size() }.max() ?: 0
         final maxLayer = layer.values().max()
         final pos = new HashMap<String, int[]>()
-        int maxRows = 0
-        byLayer.each { Integer l, List<String> ns ->
-            maxRows = Math.max(maxRows, ns.size())
-            ns.eachWithIndex { String n, Integer r ->
-                final x = DAG_MARGIN + l * DAG_COL_W
-                final y = DAG_MARGIN + r * DAG_ROW_H
-                pos.put(n, [x, y] as int[])
-            }
+        mainBy.each { Integer l, List<String> ns ->
+            ns.eachWithIndex { String n, Integer r -> pos.put(n, [DAG_MARGIN + l * DAG_COL_W, DAG_MARGIN + r * DAG_ROW_H] as int[]) }
         }
+        final lowTop = DAG_MARGIN + mainRows * DAG_ROW_H + (mainRows ? 12 : 0)
+        lowBy.each { Integer l, List<String> ns ->
+            ns.eachWithIndex { String n, Integer r -> pos.put(n, [DAG_MARGIN + l * DAG_COL_W, lowTop + r * DAG_ROW_H] as int[]) }
+        }
+        final totalRows = mainRows + lowRows
         final w = DAG_MARGIN + maxLayer * DAG_COL_W + DAG_NODE_W + DAG_MARGIN
-        final h = DAG_MARGIN * 2 + Math.max(0, maxRows - 1) * DAG_ROW_H + DAG_NODE_H
+        final h = DAG_MARGIN * 2 + Math.max(0, totalRows - 1) * DAG_ROW_H + DAG_NODE_H + (lowRows && mainRows ? 12 : 0)
 
         final svg = new StringBuilder()
         svg << "  <div class=\"dag-graph\">\n"
@@ -1564,9 +1675,12 @@ ${body}    </div>
         svg << '        <marker id="dag-arr-rem" markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto" markerUnits="userSpaceOnUse"><path class="dag-ah rem" d="M0,0 L7,3 L0,6 Z"/></marker>\n'
         svg << '      </defs>\n'
 
-        // Edges first, so nodes paint on top.
+        // Edges first, so nodes paint on top. B-only edges last, so a dashed
+        // A-only edge is never painted over.
         final int dx = (int)(DAG_COL_W * 0.4d)
-        edges.each { DiffResult.DagEdgeDiff d ->
+        final ordEdges = new ArrayList<DiffResult.DagEdgeDiff>(edges.findAll { DiffResult.DagEdgeDiff d -> !d.isAdded() })
+        ordEdges.addAll(edges.findAll { DiffResult.DagEdgeDiff d -> d.isAdded() })
+        ordEdges.each { DiffResult.DagEdgeDiff d ->
             final pf = pos.get(d.from())
             final pt = pos.get(d.to())
             if( pf == null || pt == null )
@@ -1579,10 +1693,9 @@ ${body}    </div>
             svg << "      <path class=\"dag-edge ${cls}\" d=\"M${x1},${y1} C${x1 + dx},${y1} ${x2 - dx},${y2} ${x2},${y2}\" marker-end=\"url(#dag-arr-${cls})\"/>\n"
         }
 
-        // Nodes.
         nodes.each { String n ->
             final p = pos.get(n)
-            final status = (inA.contains(n) && inB.contains(n)) ? 'eq' : (inB.contains(n) ? 'add' : 'rem')
+            final status = statusOf(n)
             final label = n.length() > 20 ? n.substring(0, 19) + '…' : n
             final cx = p[0] + (DAG_NODE_W / 2 as int)
             final cy = p[1] + (DAG_NODE_H / 2 as int) + 4
@@ -1591,7 +1704,7 @@ ${body}    </div>
             svg << "<rect x=\"${p[0]}\" y=\"${p[1]}\" width=\"${DAG_NODE_W}\" height=\"${DAG_NODE_H}\" rx=\"7\"/>"
             svg << "<text x=\"${cx}\" y=\"${cy}\" text-anchor=\"middle\">${esc(label)}</text></g>\n"
             if( diffLegend && status != 'eq' )
-                svg << "      <text class=\"dag-elbl ${status}\" x=\"${cx}\" y=\"${p[1] - 6}\" text-anchor=\"middle\">${status == 'add' ? 'B only' : 'A only'}</text>\n"
+                svg << "      <text class=\"dag-elbl ${status}\" x=\"${cx}\" y=\"${p[1] + DAG_NODE_H + 13}\" text-anchor=\"middle\">${status == 'add' ? 'B only' : 'A only'}</text>\n"
         }
         svg << '    </svg>\n'
         if( diffLegend ) {
@@ -1609,62 +1722,60 @@ ${body}    </div>
 
     private void renderTasks(StringBuilder sb, DiffResult diff) {
         final total = diff.tasksChanged + diff.tasksAdded + diff.tasksRemoved
+        final shown = diff.tasks.findAll { TaskDiff td -> td.kind != Kind.UNCHANGED }
+        final same = diff.tasks.findAll { TaskDiff td -> td.kind == Kind.UNCHANGED }
         sb << '<section id="tasks" class="section">\n'
-        sb << '  <div class="tasks-head">\n'
-        sb << "    <h2>Tasks${total ? " <span class=\"h-count\">${total} differ</span>" : ''}</h2>\n"
-        sb << '    <div class="filters">\n'
-        sb << '      <label><input type="checkbox" id="hide-unchanged" checked> Hide unchanged</label>\n'
-        sb << '    </div>\n'
-        sb << '  </div>\n'
-        if( !diff.showObvious )
-            sb << why('Showing meaningful differences only. Fields that always change between runs — run name, session id, work dir, timing and resource usage — are shown for context but not flagged. Re-run with <code>--verbose</code> to diff them too.')
-
-        diff.tasks.each { TaskDiff td ->
-            renderTaskCard(sb, td, diff.showObvious)
+        final about = 'Every task, matched across the two runs by process and tag. Click a row to see its resource use, the fields that changed, and a diff of its script or container. ' +
+                (diff.showObvious ? '' : 'Showing meaningful differences only: fields that always change between runs (run name, session id, work dir, timing and resource usage) are shown for context but not flagged. Re-run with <code>--verbose</code> to diff them too.')
+        sb << heading('Tasks', total ? "${total} differ" : null, about, true)
+        if( shown ) {
+            sb << '  <div class="tlist">\n'
+            sb << '    <div class="tlist-head"><span></span><span>Task</span><span>What changed</span><span>Process</span></div>\n'
+            shown.each { TaskDiff td -> sb << taskRow(td, diff.showObvious) }
+            sb << '  </div>\n'
+        }
+        else {
+            sb << '  <p class="mode-note">No task differences.</p>\n'
+        }
+        if( same ) {
+            sb << "  <details class=\"fold\">${foldSummary("${same.size()} identical task${same.size() == 1 ? '' : 's'}")}\n"
+            sb << '  <div class="tlist">\n'
+            same.each { TaskDiff td -> sb << taskRow(td, diff.showObvious) }
+            sb << '  </div>\n  </details>\n'
         }
         sb << '</section>\n'
     }
 
     private static String kindPill(Kind kind) {
         switch( kind ) {
-            case Kind.CHANGED: return '<span class="pill changed">~ changed</span>'
+            case Kind.CHANGED: return '<span class="pill changed">changed</span>'
             case Kind.ADDED: return '<span class="pill added"><strong>B</strong> only</span>'
             case Kind.REMOVED: return '<span class="pill removed"><strong>A</strong> only</span>'
-            default: return '<span class="pill unchanged">= same</span>'
+            default: return '<span class="pill unchanged">same</span>'
         }
     }
 
-    private void renderTaskCard(StringBuilder sb, TaskDiff td, boolean showObvious) {
+    private String taskRow(TaskDiff td, boolean showObvious) {
         final kind = td.kind.name().toLowerCase()
-        final unchangedAttr = td.kind == Kind.UNCHANGED ? ' data-unchanged="1"' : ''
-        sb << "  <div class=\"task ${kind}\"${unchangedAttr}>\n"
-        sb << '    <div class="task-hdr" onclick="toggleTask(this)">\n'
-        sb << "      ${kindPill(td.kind)}\n"
-        sb << "      <span class=\"task-key mono\">${esc(td.key)}</span>\n"
+        final sum = new StringBuilder()
+        sum << kindPill(td.kind)
         if( td.kind == Kind.CHANGED ) {
-            // Name what changed, so the card need not be opened to find out.
-            final chips = td.fieldDiffs.findAll { FieldDiff fd -> fd.isHighlighted(showObvious) }
-                    .collect { FieldDiff fd -> "<span class=\"chip\">${esc(fd.field)}</span>".toString() }
+            // Name what changed, so the row need not be opened to find out.
+            td.fieldDiffs.findAll { FieldDiff fd -> fd.isHighlighted(showObvious) }
+                    .each { FieldDiff fd -> sum << "<span class=\"chip\">${esc(fd.field)}</span>" }
             final rt = timeChip(td)
-            if( rt ) chips << rt
-            if( chips ) sb << "      <span class=\"chips\">${chips.join('')}</span>\n"
+            if( rt ) sum << rt
         }
-        sb << "      <span class=\"task-proc\">${esc(td.process())}</span>\n"
-        sb << '      <span class="chev">▸</span>\n'
-        sb << '    </div>\n'
-        sb << '    <div class="task-body">\n'
-
-        if( td.kind == Kind.ADDED || td.kind == Kind.REMOVED ) {
-            renderSoloTask(sb, td)
-        }
-        else {
-            renderChangedTask(sb, td, showObvious)
-        }
-
-        sb << '    </div>\n  </div>\n'
+        final body = new StringBuilder()
+        if( td.kind == Kind.ADDED || td.kind == Kind.REMOVED )
+            renderSoloTask(body, td)
+        else
+            renderChangedTask(body, td, showObvious)
+        final attr = td.kind == Kind.UNCHANGED ? ' data-unchanged="1"' : ''
+        return listRow("task ${kind}", "<span class=\"task-key mono\">${esc(td.key)}</span><span class=\"task-sum chips\">${sum}</span><span class=\"task-proc\">${esc(td.process())}</span>", body.toString(), attr)
     }
 
-    /** A "▲ 2.2× slower" chip when the task's realtime moved by at least 25%. */
+    /** A "▲ B 2.2× slower" chip when the task's realtime moved by at least 25%. */
     private static String timeChip(TaskDiff td) {
         final a = td.a?.numeric('realtime')
         final b = td.b?.numeric('realtime')
@@ -1673,7 +1784,7 @@ ${body}    </div>
         final r = Math.max(a, b) / (double) Math.min(a, b)
         if( r < 1.25d )
             return null
-        return "<span class=\"vp ${b > a ? 'slow' : 'fast'} small\"><i>${b > a ? '▲' : '▼'}</i>${esc(foldText(a, b))} ${b > a ? 'slower' : 'faster'}</span>".toString()
+        return "<span class=\"vp ${b > a ? 'slow' : 'fast'} small\"><i>${b > a ? '▲' : '▼'}</i>B ${esc(foldText(a, b))} ${b > a ? 'slower' : 'faster'}</span>".toString()
     }
 
     private void renderSoloTask(StringBuilder sb, TaskDiff td) {
@@ -1690,7 +1801,6 @@ ${body}    </div>
     }
 
     private void renderChangedTask(StringBuilder sb, TaskDiff td, boolean showObvious) {
-        // resource comparison bars
         final metrics = new StringBuilder()
         METRICS.each { List<String> m ->
             final rawField = m[0]
@@ -1701,65 +1811,49 @@ ${body}    </div>
                 final fa = Format.orNa(td.a.display.get(rawField))
                 final fb = Format.orNa(td.b.display.get(rawField))
                 metrics << "        <div class=\"metric\"><div class=\"metric-label\">${esc(label)}</div>\n"
-                metrics << metricBars(rawField, da ?: 0.0d, db ?: 0.0d, fa, fb)
+                metrics << metricBars(da ?: 0.0d, db ?: 0.0d, fa, fb)
                 metrics << '        </div>\n'
             }
         }
         if( metrics.length() )
             sb << '      <div class="metrics">\n' << metrics << '      </div>\n'
 
-        // Changed fields only; identical, always-differing and unrecorded
-        // fields are folded into one line underneath.
+        // Changed fields first; identical, always-differing and unrecorded
+        // fields are folded into one row underneath.
         final shown = td.fieldDiffs.findAll { FieldDiff fd -> fd.isHighlighted(showObvious) }
         final always = td.fieldDiffs.findAll { FieldDiff fd -> fd.changed && !fd.isHighlighted(showObvious) }
         final blank = td.fieldDiffs.findAll { FieldDiff fd -> !fd.changed && !fd.valueA }
         final same = td.fieldDiffs.findAll { FieldDiff fd -> !fd.changed && fd.valueA }
-        if( shown ) {
+        final texts = shown.findAll { FieldDiff fd -> fd.field == 'script' || fd.field == 'container' }
+        final plain = shown.findAll { FieldDiff fd -> !(fd.field == 'script' || fd.field == 'container') }
+        if( plain ) {
             sb << "      <table class=\"kv diff-table\"><thead><tr><th>Field</th>${runTh('a')}${runTh('b')}</tr></thead><tbody>\n"
-            shown.each { FieldDiff fd ->
-                if( fd.field == 'script' || fd.field == 'container' )
-                    renderTextDiffRow(sb, fd)
-                else
-                    sb << diffRow(fd)
-            }
+            plain.each { FieldDiff fd -> sb << diffRow(fd) }
             sb << '      </tbody></table>\n'
+        }
+        texts.each { FieldDiff fd ->
+            final ops = LineDiff.diff((fd.valueA ?: '').split('\n', -1) as List<String>, (fd.valueB ?: '').split('\n', -1) as List<String>)
+            final n = ops.count { LineDiff.Op op -> op.type != LineDiff.Type.EQUAL } as int
+            sb << "      <div class=\"log-file\"><span class=\"mono\">${esc(fd.field)}</span> <span class=\"mu\">${n} line${n == 1 ? '' : 's'} differ</span></div>\n"
+            sb << diffView([ops])
         }
         final folded = new ArrayList<FieldDiff>()
         folded.addAll(same); folded.addAll(always)
         if( folded ) {
             final bits = new ArrayList<String>()
-            if( same ) bits << "= ${same.size()} identical: ${esc(same.collect { FieldDiff f -> f.field }.join(', '))}".toString()
-            if( always ) bits << "⇄ ${always.size()} always differ: ${esc(always.collect { FieldDiff f -> f.field }.join(', '))}".toString()
+            if( same ) bits << "${same.size()} identical".toString()
+            if( always ) bits << "${always.size()} always differ".toString()
             if( blank ) bits << "${blank.size()} not recorded".toString()
-            sb << "      <details class=\"fold\"><summary>${bits.join(' · ')}</summary>\n"
+            sb << "      <details class=\"fold\">${foldSummary(bits.join(' · '))}\n"
             sb << "      <table class=\"kv diff-table\"><thead><tr><th>Field</th>${runTh('a')}${runTh('b')}</tr></thead><tbody>\n"
             folded.each { FieldDiff fd -> sb << fieldRow(fd, showObvious) }
             sb << '      </tbody></table>\n      </details>\n'
         }
     }
 
-    /** Render a line-level diff for multi-line fields (script, container). */
-    private void renderTextDiffRow(StringBuilder sb, FieldDiff fd) {
-        sb << "        <tr class=\"row-changed\"><th>${esc(fd.field)}</th><td colspan=\"2\">\n"
-        sb << textDiffPanes(fd.valueA ?: '', fd.valueB ?: '')
-        sb << '        </td></tr>\n'
-    }
-
-    /**
-     * A short unified diff of two texts: shared lines as context, Run A lines in
-     * blue and Run B lines in orange with the run letter in the gutter.
-     */
-    private String textDiffPanes(String a, String b) {
-        final linesA = a.split('\n', -1) as List<String>
-        final linesB = b.split('\n', -1) as List<String>
-        final ops = LineDiff.diff(linesA, linesB)
-        final changed = ops.count { LineDiff.Op op -> op.type != LineDiff.Type.EQUAL } as int
-        return "          <div class=\"code-diff-head mu\">${changed} line${changed == 1 ? '' : 's'} differ</div>\n" + logDiffPre(ops)
-    }
-
     // ------------------------------------------------------------ bars / svg
 
-    private String metricBars(String id, double a, double b, String fa, String fb) {
+    private String metricBars(double a, double b, String fa, String fb) {
         final max = Math.max(a, b)
         final wa = max > 0 ? (a / max) * 100.0d : 0.0d
         final wb = max > 0 ? (b / max) * 100.0d : 0.0d
@@ -1784,8 +1878,7 @@ ${body}    </div>
     /**
      * Render a key/value comparison row. Rows are only highlighted as changed
      * when the change is meaningful for the current view. An "obvious" field
-     * that differs is shown with a muted marker (unless verbose), so the reader
-     * sees the values differ without it being flagged as a real change.
+     * that differs is shown muted with an "auto" tag (unless verbose).
      */
     private static String fieldRow(FieldDiff fd, boolean showObvious) {
         final highlighted = fd.isHighlighted(showObvious)
@@ -1813,11 +1906,9 @@ ${body}    </div>
         final n = Math.min(a.length(), b.length())
         int p = 0
         while( p < n && a.charAt(p) == b.charAt(p) ) p++
-        // snap the prefix back to just after a separator
         while( p > 0 && !isSep(a.charAt(p - 1)) ) p--
         int s = 0
         while( s < n - p && a.charAt(a.length() - 1 - s) == b.charAt(b.length() - 1 - s) ) s++
-        // snap the suffix forward to start at a separator
         while( s > 0 && !isSep(a.charAt(a.length() - s)) ) s--
         return [markOne(a, p, s, 'ma'), markOne(b, p, s, 'mb')]
     }
@@ -1852,8 +1943,6 @@ ${body}    </div>
     /**
      * Map a run's raw history-file status token to the workflow-status
      * vocabulary used across Nextflow / Seqera Platform (SUCCEEDED/FAILED).
-     * Delegates to {@link RunSnapshot#statusLabel(String)} so the header pill
-     * and the metadata table share one definition.
      */
     private static String statusLabel(String raw) {
         return RunSnapshot.statusLabel(raw)
@@ -1877,8 +1966,8 @@ ${body}    </div>
     }
 
     // The nf-diff wordmark (animated SVG, outlined paths so it needs no web
-    // font) and favicon are bundled resources, inlined so the report stays a
-    // single self-contained file. Returns null if the resource is missing.
+    // font) and the Nextflow icon are bundled resources, inlined so the report
+    // stays a single self-contained file. Returns null if the resource is missing.
     private static String resourceText(String name) {
         return HtmlReportRenderer.getResourceAsStream(name)?.getText('UTF-8')?.trim()
     }
@@ -1907,26 +1996,29 @@ ${body}    </div>
                 "<link rel=\"stylesheet\" href=\"https://cdn.jsdelivr.net/npm/@fontsource/monaspace-argon@5.3.0/${w}.css\">\n"
             }.join('')
 
-    // Stroke icons for the theme toggle (inherit currentColor). It shows the
-    // theme it switches to: a sun in dark mode, a moon in light.
+    // Stroke icons (inherit currentColor). The theme toggle shows the theme it
+    // switches to: a sun in dark mode, a moon in light.
     private static final String ICON_SUN = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>'
     private static final String ICON_MENU = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>'
     private static final String ICON_MOON = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>'
+    private static final String ICON_WARN = '<svg class="warn-ico" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 2 20h20L12 3z"/><path d="M12 10v4M12 17.5v.01"/></svg>'
 
     private static final String CSS = '''
 :root{
   /* "Phosphor" (dark). Each run owns one hue: Run A blue, Run B orange. The
-     pair stays distinct under protan, deutan and tritan vision, so red/green
-     never carries meaning in the report (it stays in the logo only).
-     Everything else is ink: severity is shown by weight, not hue. */
+     pair stays distinct under protan, deutan and tritan vision. Green and red
+     are used only next to the words they mean (succeeded / failed). */
   --bg:#0b0e11; --bg2:#12161b; --panel:#12161b; --panel2:#1a1f26;
   --txt:#dfe5ec; --muted:#8b95a5; --line:#252c36; --line2:#38414d;
-  --a:#6ab0f5; --a2:#11233a; --a-ink:#9ccbff;
-  --b:#ff9452; --b2:#33190c; --b-ink:#ffb685;
+  --a:#6ab0f5; --a2:#11233a; --a3:#1e4a7a; --a-ink:#9ccbff;
+  --b:#ff9452; --b2:#33190c; --b3:#71330f; --b-ink:#ffb685;
   --slow:#ff8a80; --slow-bg:#3a1512; --fast:#5fd4dc; --fast-bg:#0c2a2d;
+  --ok:#4ac26b; --ok-bg:#0f2a18; --bad:#ff7b72; --bad-bg:#3a1512;
+  --warn:#e3b341;
   --brand:var(--txt);
   --shadow:rgba(0,0,0,.35);
   --radius:8px;
+  --top:56px; --nav:236px;
   /* Mona Sans and Monaspace Argon (GitHub, SIL OFL), loaded from Google Fonts
      and jsDelivr (see FONT_LINKS). Offline, the system stacks take over. */
   --sans:"Mona Sans","Mona Sans VF",ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
@@ -1936,12 +2028,16 @@ html[data-theme="light"]{
   /* "Unified" (light): white ground, cool greys; run inks pass 4.5:1. */
   --bg:#ffffff; --bg2:#f6f7f9; --panel:#ffffff; --panel2:#f6f7f9;
   --txt:#0e1116; --muted:#586070; --line:#e1e4ea; --line2:#cdd2db;
-  --a:#0f6cbd; --a2:#e7f0fa; --a-ink:#0b5394;
-  --b:#c2410c; --b2:#fcede5; --b-ink:#a3360a;
+  --a:#0f6cbd; --a2:#e7f0fa; --a3:#bcd6f2; --a-ink:#0b5394;
+  --b:#c2410c; --b2:#fcede5; --b3:#f6c9b0; --b-ink:#a3360a;
   --slow:#b42318; --slow-bg:#fdecea; --fast:#0b6e79; --fast-bg:#e2f3f4;
+  --ok:#1a7f37; --ok-bg:#e6f4ea; --bad:#cf222e; --bad-bg:#fdecea;
+  --warn:#9a6700;
   --shadow:rgba(14,17,22,.08);
 }
 *{box-sizing:border-box}
+html{scroll-behavior:smooth}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
 body{margin:0;font-family:var(--sans);font-size:15px;
   background:var(--bg);color:var(--txt);line-height:1.55;
   transition:background-color .2s ease,color .2s ease}
@@ -1951,7 +2047,9 @@ a:hover{text-decoration-color:var(--txt)}
 .mono{font-family:var(--mono)}
 .mu{color:var(--muted)}
 .small{font-size:12.5px}
+.bad{color:var(--bad);font-weight:700}
 strong{font-weight:700}
+code{font-family:var(--mono);background:var(--bg2);border:1px solid var(--line);border-radius:4px;padding:1px 6px;font-size:.86em}
 /* run badges and run-coloured marks */
 .rt{display:inline-flex;align-items:center;justify-content:center;flex:none;width:18px;height:18px;border-radius:4px;
   font:700 11px/1 var(--mono);color:var(--bg);vertical-align:baseline;font-style:normal;margin:0 1px}
@@ -1964,29 +2062,76 @@ mark.ma{background:var(--a2);color:var(--a-ink)}
 mark.mb{background:var(--b2);color:var(--b-ink)}
 .dim{color:var(--muted)}
 .na{color:var(--muted);font-style:italic}
-/* top bar */
-.topbar{position:sticky;top:0;z-index:30;display:flex;align-items:center;gap:18px;height:56px;padding:0 20px;
+/* top bar: brand left, the two runs and the verdict centred, controls right */
+.topbar{position:sticky;top:0;z-index:30;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:18px;height:var(--top);padding:0 20px;
   background:var(--bg);border-bottom:1px solid var(--line)}
-.brand{display:flex;align-items:center;font-weight:700}
-.brand .nfdl{display:block;height:26px;width:auto}
-.runkey{display:flex;align-items:center;gap:6px;font-size:13.5px;min-width:0}
-.runkey .mono{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.brand{display:flex;align-items:center;text-decoration:none;justify-self:start}
+.brand-mark,.hero-mark{display:inline-flex;align-items:center;gap:10px}
+.brand-mark .nf-icon{width:24px;height:24px;flex:none}
+.brand-mark .nfdl{display:block;height:24px;width:auto}
+.runkey{display:flex;align-items:center;gap:6px;font-size:13.5px;min-width:0;justify-self:center}
+.runkey .rk-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:22ch}
 .runkey .arrow{color:var(--muted);margin:0 2px}
-.verdict{margin-left:auto;display:inline-flex;align-items:center;height:26px;padding:0 10px;border-radius:5px;
-  font:500 12.5px var(--mono);white-space:nowrap;border:1px solid var(--txt);color:var(--txt)}
-.verdict.same{border-style:dashed;border-color:var(--line2);color:var(--muted)}
-.theme-toggle{display:inline-grid;place-items:center;flex:none;width:36px;height:36px;border-radius:6px;cursor:pointer;line-height:1;
+.verdict{display:inline-flex;align-items:center;height:24px;padding:0 10px;margin-left:10px;border-radius:12px;
+  font:600 12.5px var(--sans);white-space:nowrap;border:1px solid var(--line2);color:var(--txt);background:var(--panel2)}
+.verdict.same{color:var(--muted)}
+.tb-actions{display:flex;gap:8px;justify-self:end}
+.theme-toggle,.menu-toggle{display:inline-grid;place-items:center;flex:none;width:36px;height:36px;border-radius:6px;cursor:pointer;line-height:1;
   background:var(--panel);border:1px solid var(--line);color:var(--txt)}
 .theme-toggle:hover,.menu-toggle:hover{border-color:var(--txt)}
-.menu-toggle{display:none;place-items:center;flex:none;width:36px;height:36px;border-radius:6px;cursor:pointer;
-  background:var(--panel);border:1px solid var(--line);color:var(--txt)}
+.menu-toggle{display:none}
 .theme-toggle svg{display:block}
 .theme-toggle .ti-light{display:none}
 html[data-theme="light"] .theme-toggle .ti-dark{display:none}
 html[data-theme="light"] .theme-toggle .ti-light{display:inline}
+/* layout: full-height sticky nav flush left, content to its right */
+.layout{display:flex;align-items:stretch;min-height:calc(100vh - var(--top))}
+.sidenav{position:sticky;top:var(--top);align-self:flex-start;flex:0 0 var(--nav);height:calc(100vh - var(--top));display:flex;flex-direction:column;gap:1px;
+  padding:20px 12px;overflow-y:auto;border-right:1px solid var(--line);background:var(--bg)}
+.sidenav-title{color:var(--muted);font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;padding:16px 12px 6px}
+.sidenav a{display:flex;align-items:center;justify-content:space-between;gap:8px;
+  color:var(--txt);text-decoration:none;padding:7px 12px;font-weight:500;font-size:14px;border-left:3px solid transparent}
+.sidenav a:hover{background:var(--panel2)}
+.sidenav a.active{background:var(--panel2);border-left-color:var(--txt);font-weight:700}
+.sidenav a.same{color:var(--muted);font-weight:400;padding-top:4px;padding-bottom:4px;font-size:13px}
+.sidenav a .nav-count{display:inline-flex;align-items:center;gap:4px;flex:none;font:600 12.5px var(--mono);color:var(--warn)}
+.warn-ico{flex:none}
+.main{flex:1;min-width:0;display:flex;flex-direction:column}
+.wrap{width:100%;max-width:1180px;padding:28px 36px 20px;flex:1}
+.section{margin:0 0 56px;scroll-margin-top:calc(var(--top) + 12px)}
+.sec-head{display:flex;align-items:baseline;justify-content:space-between;gap:16px;flex-wrap:wrap;margin:0 0 14px;padding-top:6px;border-top:1px solid var(--line)}
+.sec-head h2{font-size:26px;font-weight:800;line-height:1.15;margin:16px 0 0;display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+.h-count{font:500 14px var(--mono);color:var(--muted);letter-spacing:0}
+.sec-tools{display:flex;align-items:center;gap:10px;margin-left:auto}
+.about-btn{cursor:pointer;font:500 13px var(--sans);color:var(--muted);background:none;border:1px solid var(--line);border-radius:6px;height:30px;padding:0 10px;display:inline-flex;align-items:center;gap:6px}
+.about-btn:hover,.about-btn[aria-expanded="true"]{color:var(--txt);border-color:var(--line2)}
+.about-chev{display:inline-block;transition:transform .25s ease;font-size:10px}
+.about-btn[aria-expanded="true"] .about-chev{transform:rotate(180deg)}
+.about{display:grid;grid-template-rows:0fr;transition:grid-template-rows .28s ease}
+.about.open{grid-template-rows:1fr}
+.about-in{overflow:hidden;min-height:0}
+.about-box{margin:0 0 16px;padding:12px 16px;border:1px solid var(--line);border-radius:var(--radius);background:var(--bg2);color:var(--muted);font-size:14px;line-height:1.6}
+.about-box a{color:var(--txt)}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:6px;overflow:hidden;height:30px}
+.seg-btn{cursor:pointer;font:500 13px var(--sans);color:var(--muted);background:var(--panel);border:none;padding:0 10px}
+.seg-btn+.seg-btn{border-left:1px solid var(--line)}
+.seg-btn:hover{color:var(--txt)}
+html[data-diff="inline"] .seg-btn[data-layout="inline"],html[data-diff="split"] .seg-btn[data-layout="split"]{background:var(--panel2);color:var(--txt);font-weight:600}
+.sub-h{font-size:17px;font-weight:800;margin:26px 0 10px}
+/* hero */
+.hero{display:flex;align-items:flex-start;justify-content:space-between;gap:30px;margin:4px 0 14px}
+.hero-text{min-width:0;flex:1}
+.eyebrow{font:600 12px var(--sans);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin-bottom:6px}
+.takehome{font-size:44px;font-weight:800;line-height:1.05;margin:0 0 10px}
+.verdict-line{margin:0;font-weight:600;font-size:19px;line-height:1.4;max-width:62ch}
+.verdict-sub{margin:6px 0 0;color:var(--muted);font-size:14px}
+.hero-logo{flex:none;padding-top:8px}
+.hero-mark .nf-icon{width:56px;height:56px}
+.hero-mark .nfdl{display:block;height:56px;width:auto}
+.intro{font-size:14.5px;line-height:1.6;margin:0 0 20px;max-width:none}
+.intro p{margin:0 0 6px}
 /* run cards */
-.hero{max-width:1340px;margin:0 auto;padding:22px 24px 8px}
-.runs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--panel)}
+.runs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--panel);margin-bottom:18px}
 .run-chip{padding:14px 20px 16px;min-width:0}
 .run-chip.run-a{border-top:4px solid var(--a)}
 .run-chip.run-b{border-top:4px solid var(--b);border-left:1px solid var(--line)}
@@ -1995,70 +2140,59 @@ html[data-theme="light"] .theme-toggle .ti-light{display:inline}
 .run-role{font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
 .run-head .pill{margin-left:auto}
 .run-sub{color:var(--muted);font-size:12px;margin-top:2px}
-.run-facts{display:grid;grid-template-columns:auto 1fr;gap:3px 16px;margin:10px 0 0}
+.run-facts{display:grid;grid-template-columns:auto 1fr;gap:4px 16px;margin:10px 0 0}
 .run-fact{display:contents}
 .run-fact dt{color:var(--muted);font-size:13px}
 .run-fact dd{margin:0;font-size:13.5px;color:var(--txt);min-width:0;overflow-wrap:anywhere}
-.run-fact-path{color:var(--muted);font-size:11.5px;word-break:break-all;margin-top:2px;font-weight:400}
-.runs-shared{color:var(--muted);font-size:13px;padding:8px 2px 0}
-/* layout + nav */
-.layout{display:flex;align-items:flex-start;max-width:1340px;margin:0 auto;gap:0}
-.sidenav{position:sticky;top:56px;align-self:flex-start;flex:0 0 220px;display:flex;flex-direction:column;gap:1px;
-  padding:22px 14px;max-height:calc(100vh - 56px);overflow-y:auto;border-right:1px solid var(--line)}
-.sidenav-title{color:var(--muted);font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;padding:16px 12px 6px}
-.sidenav a{display:flex;align-items:center;justify-content:space-between;gap:8px;
-  color:var(--txt);text-decoration:none;padding:7px 12px;border-radius:6px;font-weight:500;font-size:14px;border-left:3px solid transparent}
-.sidenav a:hover{background:var(--panel2)}
-.sidenav a.active{background:var(--panel2);border-left-color:var(--txt);font-weight:700}
-.sidenav a.same{color:var(--muted);font-weight:400;padding-top:4px;padding-bottom:4px;font-size:13px}
-.sidenav a .nav-count{flex:none;font:500 12.5px var(--mono);color:var(--muted)}
-.wrap{flex:1;min-width:0;padding:24px 28px}
-/* Paginated sections: one page visible at a time. */
-.section{margin:6px 0 30px;display:none}
-.section.is-active{display:block}
-.pager{display:flex;justify-content:space-between;gap:12px;margin:40px 0 8px;padding-top:20px;border-top:1px solid var(--line)}
-.pager-btn{display:inline-flex;align-items:center;gap:6px;cursor:pointer;font:500 14px var(--sans);
-  color:var(--txt);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:0 16px;height:40px}
-.pager-btn:hover:not(:disabled){border-color:var(--txt)}
-.pager-btn:disabled{opacity:.4;cursor:default}
-.pager-btn#pager-next{margin-left:auto}
-.section h2{font-size:26px;font-weight:800;line-height:1.15;margin:0 0 16px;display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
-.h-count{font:500 14px var(--mono);color:var(--muted);letter-spacing:0}
+.run-fact-path{color:var(--muted);font-size:11.5px;word-break:break-all;margin-top:2px;font-family:var(--mono)}
+.dp{display:inline-flex;align-items:center;height:20px;padding:0 8px;margin-left:6px;border-radius:10px;border:1px solid var(--line2);font:600 11.5px var(--sans);color:var(--txt);vertical-align:middle}
 /* summary */
-.answer{margin:0 0 18px}
-.verdict-line{margin:0;font-weight:600;font-size:20px;line-height:1.35;letter-spacing:-.005em;max-width:60ch}
-.verdict-line strong{font-weight:800}
-.verdict-sub{margin:6px 0 0;color:var(--muted);font-size:14px}
-table.changes th{width:150px}
-table.changes td.go{width:80px;text-align:right;white-space:nowrap}
+table.changes th.c-area{width:150px}
+table.changes th.c-count{width:84px}
+table.changes th.c-go{width:80px}
+table.changes td.go{text-align:right;white-space:nowrap}
 .fold-line{color:var(--muted);font-size:13px;padding:9px 14px;background:var(--bg2);border:1px solid var(--line);border-radius:var(--radius);margin-top:10px}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius)}
 .card-head{display:flex;align-items:baseline;gap:12px;padding:12px 16px;border-bottom:1px solid var(--line);font-size:13px}
 .card-head h3{margin:0;font-size:17px;font-weight:800}
 .card-head .mu{margin-left:auto}
-.grid-card{margin-top:18px;overflow:hidden}
-.task-grid{display:grid;grid-template-columns:minmax(110px,auto) 1fr auto;gap:10px 18px;align-items:center;padding:14px 16px;font-size:13px}
+.grid-card{overflow:hidden}
+.task-grid{padding:8px 16px;font-size:13px;position:relative}
+.task-grid.capped{max-height:178px;overflow:hidden}
+.task-grid.capped::after{content:"";position:absolute;left:0;right:0;bottom:0;height:40px;background:linear-gradient(transparent,var(--panel))}
+.tg-row{display:grid;grid-template-columns:minmax(120px,190px) 1fr auto;gap:18px;align-items:center;padding:5px 0}
+.tg-row.same{display:none}
+.grid-card.show-same .tg-row.same{display:grid}
+.tg-proc{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sqs{display:flex;flex-wrap:wrap;gap:4px}
 .sq{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:3px;
   font:700 10px/1 var(--mono);font-style:normal;color:var(--bg)}
 .sq.c{background:var(--txt)} .sq.s{background:var(--line)}
 .sq.a{background:var(--a)} .sq.b{background:var(--b)}
-.sq.f{background:var(--panel);border:2px solid var(--txt);color:var(--txt);font-size:11px}
-.grid-card .fold-line{margin:0;border:0;border-top:1px solid var(--line);border-radius:0;display:flex;flex-wrap:wrap;gap:18px}
-.grid-card .fold-line span{display:inline-flex;align-items:center;gap:6px}
-/* pills: severity by weight, run ownership by hue */
+.sq.f{background:var(--bad-bg);border:2px solid var(--bad);color:var(--bad);font-size:11px}
+.grid-foot{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px 18px;padding:9px 16px;border-top:1px solid var(--line);background:var(--bg2);font-size:13px;color:var(--muted)}
+.legend{display:flex;flex-wrap:wrap;gap:6px 18px}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.grid-btns{display:flex;gap:16px}
+.link-btn{cursor:pointer;background:none;border:none;padding:0;font:600 13px var(--sans);color:var(--txt);text-decoration:underline;text-decoration-color:var(--line2);text-underline-offset:2px}
+.link-btn:hover{text-decoration-color:var(--txt)}
+.link-btn[hidden]{display:none}
+/* pills */
 .pill{display:inline-flex;align-items:center;gap:4px;white-space:nowrap;height:22px;padding:0 8px;border-radius:5px;
-  font:500 12px var(--mono);border:1px solid var(--line2);color:var(--txt);background:var(--panel)}
+  font:500 12px var(--sans);border:1px solid var(--line2);color:var(--txt);background:var(--panel)}
 .pill.changed,.pill.renamed{border-color:var(--txt)}
 .pill.added{border-color:var(--b);color:var(--b-ink);background:var(--b2)}
 .pill.removed{border-color:var(--a);color:var(--a-ink);background:var(--a2)}
 .pill.unchanged{border-style:dashed;color:var(--muted)}
-.pill.fail{background:var(--txt);border-color:var(--txt);color:var(--bg)}
-.pill.status-ok{color:var(--muted)}
+.pill.warn{border-color:var(--warn);color:var(--warn)}
+.pill.status-ok{border-color:var(--ok);color:var(--ok);background:var(--ok-bg);font-weight:600}
+.pill.status-err{border-color:var(--bad);color:var(--bad);background:var(--bad-bg);font-weight:600}
 .pill.status-unknown{border-style:dashed;color:var(--muted)}
+.fail-mark{color:var(--bad);font-weight:700;white-space:nowrap}
+.ok-mark{color:var(--muted);white-space:nowrap}
 .chip{display:inline-flex;align-items:center;height:20px;padding:0 7px;border-radius:4px;font:500 11.5px var(--mono);
   border:1px solid var(--line2);color:var(--muted)}
-.chips{display:flex;flex-wrap:wrap;gap:5px;min-width:0}
+.chips{display:flex;flex-wrap:wrap;align-items:center;gap:5px;min-width:0}
 /* slower / faster verdict */
 .vp{display:inline-flex;align-items:center;gap:5px;height:22px;padding:0 9px 0 3px;border-radius:11px;font:700 12px var(--mono);white-space:nowrap;vertical-align:middle}
 .vp i{display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;border-radius:50%;font-style:normal;font-size:8px;color:#fff}
@@ -2066,49 +2200,45 @@ table.changes td.go{width:80px;text-align:right;white-space:nowrap}
 .vp.fast{background:var(--fast-bg);color:var(--fast)} .vp.fast i{background:var(--fast)}
 html:not([data-theme="light"]) .vp i{color:var(--bg)}
 .vp.small{height:20px;font-size:11.5px}
-/* folds and notes */
+/* folds: an obvious, clickable "N identical  Show" row */
 details.fold{margin-top:10px;border:1px solid var(--line);border-radius:var(--radius);background:var(--bg2)}
-details.fold>summary{cursor:pointer;list-style:none;padding:9px 14px;color:var(--muted);font-size:13px}
+details.fold>summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:10px;padding:9px 14px;color:var(--txt);font-size:13.5px;font-weight:500;border-radius:var(--radius)}
+details.fold>summary:hover{background:var(--panel2)}
 details.fold>summary::-webkit-details-marker{display:none}
-details.fold>summary::after{content:" ▸";color:var(--muted)}
-details.fold[open]>summary::after{content:" ▾"}
-details.fold>table{border:0;border-top:1px solid var(--line);border-radius:0 0 var(--radius) var(--radius)}
-details.why{margin-top:14px}
-details.why>summary{cursor:pointer;color:var(--muted);font-size:13px;list-style:none;display:inline-flex;align-items:center;gap:6px}
-details.why>summary::-webkit-details-marker{display:none}
-details.why>summary::before{content:"?";display:inline-grid;place-items:center;width:16px;height:16px;border-radius:50%;border:1px solid var(--line2);font:600 10px var(--sans)}
-details.why .mode-note{margin-top:8px}
-details.caveat{margin:0 0 14px;border:1px solid var(--line2);border-radius:var(--radius);padding:10px 14px;font-size:13.5px}
+.fold-chev{display:inline-block;transition:transform .2s ease;color:var(--muted);font-size:11px}
+details.fold[open]>summary .fold-chev{transform:rotate(90deg)}
+.fold-lbl{min-width:0}
+.fold-act{margin-left:auto;font-size:12.5px;font-weight:600;color:var(--muted);border:1px solid var(--line2);border-radius:5px;padding:1px 8px}
+.fold-act::after{content:"Show"}
+details.fold[open]>summary .fold-act::after{content:"Hide"}
+details.fold>table,details.fold>.dv,details.fold>.tlist{border:0;border-top:1px solid var(--line);border-radius:0 0 var(--radius) var(--radius);margin:0}
+details.fold>.dv .code{border:0;border-radius:0 0 var(--radius) var(--radius)}
+.plain-list{margin:0;padding:8px 14px 10px 38px;border-top:1px solid var(--line);font-size:13px}
+details.caveat{margin:0 0 14px;border:1px solid var(--warn);border-radius:var(--radius);padding:10px 14px;font-size:13.5px}
 details.caveat>summary{cursor:pointer;list-style:none}
 details.caveat>summary::-webkit-details-marker{display:none}
 details.caveat>summary::after{content:" details ▸";color:var(--muted);white-space:nowrap}
 details.caveat[open]>summary::after{content:" ▾"}
 details.caveat p{margin:8px 0 0;color:var(--muted)}
-.mode-note{color:var(--muted);font-size:14px;margin:0 0 14px;line-height:1.6;max-width:80ch}
-.mode-note code{font-family:var(--mono);background:var(--bg2);border:1px solid var(--line);border-radius:4px;padding:1px 6px;font-size:12.5px}
+.mode-note{color:var(--muted);font-size:14px;margin:0 0 14px;line-height:1.6}
 .warn-note{font-size:14px;margin:0 0 14px;line-height:1.6;border:1px solid var(--line2);border-radius:var(--radius);padding:10px 14px}
 /* tables */
 table{width:100%;border-collapse:separate;border-spacing:0;background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden}
 th,td{text-align:left;padding:9px 14px;border-bottom:1px solid var(--line);vertical-align:top;font-size:14px;overflow-wrap:anywhere}
-thead th{color:var(--muted);font-size:11.5px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;background:var(--panel2)}
+thead th{overflow-wrap:normal;color:var(--muted);font-size:11.5px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;background:var(--panel2)}
 thead th.run-th{text-transform:none;letter-spacing:0;font-size:12.5px}
 thead th .rn{font-family:var(--mono);color:var(--txt);font-weight:500}
-thead th.narrow{width:56px}
+thead th.narrow{width:90px}
 td>.cell-label{display:none}
 tbody tr:last-child th,tbody tr:last-child td{border-bottom:none}
-table.kv th{width:200px;font-weight:600;font-family:var(--mono);font-size:13px}
+table.kv th{width:200px}
+table.kv tbody th{font-weight:600;font-family:var(--mono);font-size:13px}
 td.mono,th.mono,td.val{font-size:13px;font-family:var(--mono)}
 .row-obvious th{color:var(--muted)}
 .tag-auto{display:inline-block;margin-left:6px;padding:1px 6px;border-radius:4px;font:500 11px var(--mono);color:var(--muted);border:1px solid var(--line);vertical-align:middle}
 .src{font:500 12.5px var(--mono);color:var(--muted)} .src strong{color:var(--txt)}
 .src-na{color:var(--muted)}
 .rename-from{display:block;color:var(--muted);font-size:12px;font-weight:400}
-/* config change cards */
-.kcards{border:1px solid var(--line);border-radius:var(--radius);background:var(--panel);overflow:hidden}
-.kcard{padding:12px 16px;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:6px}
-.kkey{font-weight:700;font-size:13px}
-.kval{display:flex;gap:8px;align-items:flex-start;font-size:12.5px;overflow-wrap:anywhere}
-.kcards .fold-line{margin:0;border:0;border-radius:0}
 .tabset{margin-bottom:16px}
 .tabs{display:flex;gap:22px;margin-bottom:12px;border-bottom:1px solid var(--line)}
 .tab{cursor:pointer;font:600 14px var(--sans);color:var(--muted);background:none;border:none;display:inline-flex;align-items:center;gap:6px;
@@ -2118,6 +2248,59 @@ td.mono,th.mono,td.val{font-size:13px;font-family:var(--mono)}
 .tab-panel{display:none}
 .tab-panel.is-active{display:block}
 .tab-panel .dag-graph{margin-bottom:0}
+/* expandable list rows (tasks, files, logs): one table, not separate panels */
+.tlist{border:1px solid var(--line);border-radius:var(--radius);background:var(--panel);overflow:hidden}
+.tlist-head,.trow-hdr{display:grid;grid-template-columns:22px minmax(150px,1.1fr) minmax(0,2fr) minmax(90px,.8fr);gap:12px;align-items:center;padding:9px 14px}
+.tlist-head{color:var(--muted);font-size:11.5px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;background:var(--panel2);border-bottom:1px solid var(--line)}
+.trow{border-bottom:1px solid var(--line)}
+.trow:last-child{border-bottom:none}
+.trow-hdr{cursor:pointer;user-select:none}
+.trow-hdr:hover{background:var(--panel2)}
+.trow-hdr:focus-visible{outline:2px solid var(--txt);outline-offset:-2px}
+.chev{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:4px;border:1px solid var(--line2);color:var(--muted);font-size:10px;transition:transform .15s ease}
+.trow.open>.trow-hdr .chev{transform:rotate(90deg);color:var(--txt)}
+.task-key{font-family:var(--mono);font-size:13.5px;font-weight:700;overflow-wrap:anywhere;min-width:0}
+.task-sum{color:var(--muted);font-size:12.5px;min-width:0}
+.task-proc{color:var(--muted);font-family:var(--mono);font-size:12.5px;overflow-wrap:anywhere;min-width:0}
+.trow-body{display:none;padding:12px 14px 16px 48px;border-top:1px solid var(--line);background:var(--bg)}
+.trow.open>.trow-body{display:block}
+.solo-note{color:var(--muted);margin-top:0}
+.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;margin:4px 0 16px}
+.metric-label{color:var(--muted);font-size:11.5px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;margin-bottom:6px}
+.bars{display:flex;flex-direction:column;gap:6px}
+.bar-row{display:flex;align-items:center;gap:8px}
+.bar-track{flex:1;height:10px;background:var(--bg2);border-radius:3px;overflow:hidden}
+.bar-fill{height:100%;border-radius:3px}
+.bar-fill.a{background:var(--a)}
+.bar-fill.b{background:var(--b)}
+.bar-val{min-width:80px;text-align:right;font-size:12px;color:var(--txt);font-family:var(--mono)}
+.diff-table{margin-bottom:12px}
+/* text diffs: Run A lines blue, Run B lines orange, lettered in the gutter;
+   changed words get a stronger tint. Both layouts are rendered; the page's
+   switch (html[data-diff]) shows one. */
+.dv{margin:6px 0 12px}
+.code{background:var(--bg2);border:1px solid var(--line);border-radius:6px;overflow:hidden;font:12.5px/1.6 var(--mono);padding:4px 0}
+.dv-split{display:none}
+html[data-diff="split"] .dv-inline{display:none}
+html[data-diff="split"] .dv-split{display:block}
+.sr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.sr>.cl:first-child{border-right:1px solid var(--line)}
+.sr-head{font:600 12px var(--sans);color:var(--muted);border-bottom:1px solid var(--line);margin-top:-4px;margin-bottom:4px}
+.sr-head>div{padding:6px 12px;display:flex;align-items:center;gap:6px}
+.sr-head>div:first-child{border-right:1px solid var(--line)}
+.cl{display:grid;grid-template-columns:2.4em minmax(0,1fr);padding:1px 12px 1px 0}
+.cl .gutter{text-align:center;color:var(--muted);user-select:none}
+.cl .lt{white-space:pre-wrap;overflow-wrap:anywhere;min-width:0}
+.cl.del{background:var(--a2);color:var(--a-ink)}
+.cl.ins{background:var(--b2);color:var(--b-ink)}
+.cl.del .gutter,.cl.ins .gutter{font-weight:700;color:inherit}
+.cl.del mark{background:var(--a3);color:inherit;padding:0;border-radius:2px}
+.cl.ins mark{background:var(--b3);color:inherit;padding:0;border-radius:2px}
+.cl.eq{color:var(--muted)}
+.cl.empty{background:repeating-linear-gradient(135deg,transparent 0 6px,var(--line) 6px 7px)}
+.hunk-sep{height:1px;background:var(--line);margin:4px 0}
+.diff-empty{color:var(--muted);font-size:13px;padding:12px}
+.log-file{margin:12px 0 4px;font-size:13px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 /* performance dumbbell */
 .rp-plot{overflow-x:auto;border:1px solid var(--line);border-radius:var(--radius);background:var(--panel);margin-bottom:14px}
 .rp-title{padding:10px 16px 0;font-size:13px;font-weight:600;color:var(--muted)}
@@ -2157,95 +2340,72 @@ html:not([data-theme="light"]) .rp-tri{fill:var(--bg)}
 .dag-legend .ln.eq{border-color:var(--muted)}
 .dag-legend .ln.add{border-color:var(--b)}
 .dag-legend .ln.rem{border-top-style:dashed;border-color:var(--a)}
-/* tasks */
-.tasks-head{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:6px}
-.tasks-head h2{margin-bottom:0}
-.filters label{color:var(--muted);font-size:14px;cursor:pointer;user-select:none}
-.task{border:1px solid var(--line);border-radius:var(--radius);margin:8px 0;overflow:hidden;background:var(--panel)}
-.task-hdr{display:flex;align-items:center;gap:12px;padding:10px 14px;cursor:pointer;user-select:none}
-.task-hdr:hover{background:var(--panel2)}
-.task-key{font-family:var(--mono);font-size:13.5px;font-weight:700}
-.task-sum{color:var(--muted);font-size:12.5px;min-width:0}
-.task-proc{color:var(--muted);font-family:var(--mono);font-size:12.5px;margin-left:auto}
-.task-sum+.chev,.chips+.chev{margin-left:auto}
-.chev{transition:transform .15s ease;color:var(--muted)}
-.task.open .chev{transform:rotate(90deg)}
-.task-body{display:none;padding:10px 14px 16px;border-top:1px solid var(--line)}
-.task.open .task-body{display:block}
-.err-preview{border-top:1px solid var(--line)}
-.err-preview pre{margin:0;font:12.5px/1.6 var(--mono)}
-.err-preview .cl{font-weight:700}
-.solo-note{color:var(--muted)}
-.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px;margin:4px 0 16px}
-.metric-label{color:var(--muted);font-size:11.5px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;margin-bottom:6px}
-.bars{display:flex;flex-direction:column;gap:6px}
-.bar-row{display:flex;align-items:center;gap:8px}
-.bar-track{flex:1;height:10px;background:var(--bg2);border-radius:3px;overflow:hidden}
-.bar-fill{height:100%;border-radius:3px}
-.bar-fill.a{background:var(--a)}
-.bar-fill.b{background:var(--b)}
-.bar-val{min-width:80px;text-align:right;font-size:12px;color:var(--txt);font-family:var(--mono)}
-/* text diffs: Run A lines blue, Run B lines orange, lettered in the gutter */
-.code-diff-head{font-size:12px;margin-bottom:4px}
-.code-diff{margin-top:6px}
-.code-col{background:var(--bg2);border:1px solid var(--line);border-radius:6px;overflow:hidden}
-.code-col pre{margin:0;padding:4px 0;overflow:auto;font-family:var(--mono);font-size:12.5px}
-.cl{display:block;padding:1px 12px 1px 0;white-space:pre-wrap;word-break:break-word}
-.cl .gutter{display:inline-block;width:2.2em;text-align:center;color:var(--muted);user-select:none}
-.cl.del{background:var(--a2);color:var(--a-ink)}
-.cl.ins{background:var(--b2);color:var(--b-ink)}
-.cl.del .gutter,.cl.ins .gutter{font-weight:700;color:inherit}
-.cl.eq{color:var(--muted)}
-.diff-empty{color:var(--muted);font-size:13px;padding:12px}
-.log-file{margin:12px 0 4px;font-size:13px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-.foot{text-align:center;color:var(--muted);padding:30px;border-top:1px solid var(--line);font-size:13px}
+.foot{text-align:center;color:var(--muted);padding:26px 30px 30px;border-top:1px solid var(--line);font-size:13px}
 .foot-sub{margin-top:6px;font-size:12.5px;color:var(--muted)}
 .foot-sub strong{color:var(--txt)}
 .foot-sub a{color:var(--muted)}
-/* Long unbroken values (paths, commands, hashes) wrap instead of widening the layout. */
-.task-key,.task-proc,.mode-note code,.run-facts>*{overflow-wrap:anywhere;min-width:0}
 /* Phones and narrow windows. Kept last so it overrides the base rules above. */
 @media (max-width:820px){
-  .topbar{gap:10px;padding:0 12px}
+  .topbar{display:flex;gap:10px;padding:0 12px}
   .runkey{display:none}
-  .layout{flex-direction:column;align-items:stretch}
+  .tb-actions{margin-left:auto}
   .menu-toggle{display:inline-grid}
   /* The sidebar becomes a dropdown under the top bar, opened by the menu button. */
-  .sidenav{display:none;position:fixed;top:56px;left:0;right:0;z-index:25;max-height:calc(100vh - 56px);overflow-y:auto;
-    padding:10px 12px 14px;border-right:none;border-bottom:1px solid var(--line);background:var(--bg);box-shadow:0 12px 24px var(--shadow)}
+  .layout{display:block}
+  .sidenav{display:none;position:fixed;top:var(--top);left:0;right:0;z-index:25;height:auto;max-height:calc(100vh - var(--top));
+    padding:10px 12px 14px;border-right:none;border-bottom:1px solid var(--line);box-shadow:0 12px 24px var(--shadow)}
   html.nav-open .sidenav{display:flex}
   .sidenav a{padding:10px 12px}
-  /* Every section is shown, one after another; the menu jumps between them. */
-  .section,.section.is-active{display:block;scroll-margin-top:68px;margin-bottom:40px}
-  .pager{display:none}
-  .wrap{margin:0;padding:16px}
-  .hero{padding:16px 16px 4px}
+  .wrap{padding:16px}
+  .hero{flex-direction:column-reverse;gap:10px}
+  .hero-mark .nf-icon,.hero-mark .nfdl{height:36px;width:auto}
+  .takehome{font-size:32px}
   .runs{grid-template-columns:minmax(0,1fr)}
   .run-chip.run-b{border-left:none;border-top:4px solid var(--b)}
+  .sec-head h2{font-size:22px}
   /* Tables become one card per row: the row's name on top, then one
      "label  value" line per column (labels are copied from the header by JS). */
   table,thead,tbody,tr,th,td{display:block;width:auto}
   table thead{display:none}
   tbody tr{padding:10px 14px;border-bottom:1px solid var(--line)}
   tbody tr:last-child{border-bottom:none}
-  th,td,table.kv th{width:auto;padding:0;border-bottom:none;font-size:13px;overflow-wrap:break-word}
+  th,td,table.kv th,table.changes th.c-area{width:auto;padding:0;border-bottom:none;font-size:13px;overflow-wrap:break-word}
   tbody th{margin-bottom:4px}
   td{padding:2px 0}
   td.has-label{display:grid;grid-template-columns:minmax(84px,32%) minmax(0,1fr);gap:10px;align-items:baseline}
   td>.cell-label{display:block;color:var(--muted);font:500 12px var(--sans);overflow-wrap:break-word}
   td>.cell-label .rt{top:0}
   td>.cell-val{min-width:0;overflow-wrap:anywhere}
-  table.changes td.go{text-align:left;width:auto}
-  .tasks-head{flex-wrap:wrap}
-  .task-hdr{flex-wrap:wrap;gap:6px 10px;padding:10px 12px}
-  .task-proc{margin-left:0;flex-basis:100%}
-  .task-body{padding:8px 10px 14px}
-  .task-grid{grid-template-columns:1fr}
+  table.changes td.go{text-align:left}
+  /* List rows stack: name and process on one line, the summary under them. */
+  .tlist-head{display:none}
+  .trow-hdr{grid-template-columns:22px minmax(0,1fr) auto;row-gap:4px}
+  .trow-hdr .task-sum{grid-column:2 / -1;grid-row:2}
+  .trow-body{padding:10px 12px 14px}
+  .tg-row{grid-template-columns:1fr;gap:4px}
+  /* The plot does not fit a phone: show the values table instead. */
+  .rp-plot{display:none}
+  .values-fold>summary{display:none}
+  .values-fold{border:0;background:none}
+  .values-fold>table{border:1px solid var(--line);border-radius:var(--radius)}
+  /* Side by side does not fit: always inline. */
+  .seg{display:none}
+  html[data-diff="split"] .dv-inline{display:block}
+  html[data-diff="split"] .dv-split{display:none}
 }
 '''
 
     private static final String JS = '''
-function toggleTask(hdr){ hdr.parentElement.classList.toggle('open'); }
+function toggleTask(hdr){
+  var row = hdr.parentElement;
+  var open = row.classList.toggle('open');
+  hdr.setAttribute('aria-expanded', open ? 'true' : 'false');
+}
+document.addEventListener('keydown', function(e){
+  if((e.key === 'Enter' || e.key === ' ') && e.target.classList && e.target.classList.contains('trow-hdr')){
+    e.preventDefault(); toggleTask(e.target);
+  }
+});
 // Give every table cell a copy of its column header (shown only on narrow
 // screens, where each row is laid out as a card of "label  value" lines).
 (function(){
@@ -2277,7 +2437,7 @@ function toggleTask(hdr){ hdr.parentElement.classList.toggle('open'); }
     });
   });
 })();
-// theme toggle (initial theme already applied by the inline <head> script)
+// Theme toggle (initial theme already applied by the inline <head> script).
 (function(){
   var root = document.documentElement, KEY = 'nf-diff-theme';
   var btn = document.getElementById('theme-toggle');
@@ -2288,24 +2448,61 @@ function toggleTask(hdr){ hdr.parentElement.classList.toggle('open'); }
     try{ localStorage.setItem(KEY, next); }catch(e){}
   });
 })();
+// Diff layout switch: inline or side by side, for every diff on the page.
 (function(){
-  var cb = document.getElementById('hide-unchanged');
-  function apply(){
-    var hide = cb.checked;
-    document.querySelectorAll('.task[data-unchanged="1"]').forEach(function(el){
-      el.style.display = hide ? 'none' : '';
+  var root = document.documentElement;
+  document.querySelectorAll('.seg-btn').forEach(function(b){
+    b.addEventListener('click', function(){
+      var mode = b.getAttribute('data-layout');
+      root.setAttribute('data-diff', mode);
+      try{ localStorage.setItem('nf-diff-layout', mode); }catch(e){}
     });
+  });
+})();
+// "About" toggles beside each section heading.
+(function(){
+  document.querySelectorAll('.about-btn').forEach(function(b){
+    var box = b.closest('.sec-head').nextElementSibling;
+    b.addEventListener('click', function(){
+      var open = !box.classList.contains('open');
+      box.classList.toggle('open', open);
+      b.setAttribute('aria-expanded', open ? 'true' : 'false');
+    });
+  });
+})();
+// Tasks-by-process grid: identical processes hidden, height capped.
+(function(){
+  var card = document.getElementById('task-grid');
+  if(!card) return;
+  var grid = card.querySelector('.task-grid');
+  var more = card.querySelector('.tg-more');
+  var same = card.querySelector('.tg-same');
+  var expanded = false, CAP = 5;
+  function update(){
+    var rows = Array.prototype.filter.call(grid.querySelectorAll('.tg-row'), function(r){ return r.offsetParent !== null || getComputedStyle(r).display !== 'none'; });
+    var visible = rows.filter(function(r){ return getComputedStyle(r).display !== 'none'; }).length;
+    var cap = !expanded && visible > CAP;
+    grid.classList.toggle('capped', cap);
+    more.hidden = visible <= CAP;
+    more.textContent = expanded ? 'Show fewer' : 'Show all ' + visible + ' processes';
   }
-  if(cb){ cb.addEventListener('change', apply); apply(); }
-
-  // Pagination: one section shown at a time, driven by the vertical nav.
+  more.addEventListener('click', function(){ expanded = !expanded; update(); });
+  if(same) same.addEventListener('click', function(){
+    var on = card.classList.toggle('show-same');
+    var n = same.getAttribute('data-n');
+    same.textContent = on ? 'Hide identical processes' : 'Show ' + n + ' identical process' + (n === '1' ? '' : 'es');
+    update();
+  });
+  update();
+})();
+// Section nav: plain anchors (one long page); highlight the section being
+// read; on narrow screens the nav is a dropdown opened by the menu button.
+(function(){
+  var root = document.documentElement;
   var links = Array.prototype.slice.call(document.querySelectorAll('.sidenav a'));
   var ids = links.map(function(a){ return a.getAttribute('href').slice(1); });
-  var prev = document.getElementById('pager-prev');
-  // On narrow screens every section is shown and the nav scrolls to it.
-  var narrow = window.matchMedia ? matchMedia('(max-width:820px)') : { matches: false };
-  var root = document.documentElement;
   var menu = document.getElementById('menu-toggle');
+  var narrow = window.matchMedia ? matchMedia('(max-width:820px)') : { matches: false };
   function setMenu(open){
     root.classList.toggle('nav-open', open);
     if(menu) menu.setAttribute('aria-expanded', open ? 'true' : 'false');
@@ -2315,85 +2512,36 @@ function toggleTask(hdr){ hdr.parentElement.classList.toggle('open'); }
   document.addEventListener('click', function(e){
     if(root.classList.contains('nav-open') && !e.target.closest('.sidenav') && !e.target.closest('#menu-toggle')) setMenu(false);
   });
-  var next = document.getElementById('pager-next');
-  function labelFor(id){
-    var a = links[ids.indexOf(id)];
-    var l = a ? a.querySelector('.nav-label') : null;
-    return l ? l.textContent.trim() : '';
-  }
-  function show(id, push, jump){
-    var idx = ids.indexOf(id);
-    if(idx < 0){ idx = 0; id = ids[0]; }
-    ids.forEach(function(sid){
-      var sec = document.getElementById(sid);
-      if(sec) sec.classList.toggle('is-active', sid === id);
-    });
-    links.forEach(function(a,i){ a.classList.toggle('active', i === idx); });
-    if(prev){
-      prev.disabled = idx === 0;
-      var pl = prev.querySelector('.pager-lbl');
-      if(pl) pl.textContent = idx > 0 ? labelFor(ids[idx-1]) : 'Previous';
-    }
-    if(next){
-      next.disabled = idx === ids.length - 1;
-      var nl = next.querySelector('.pager-lbl');
-      if(nl) nl.textContent = idx < ids.length - 1 ? labelFor(ids[idx+1]) : 'Next';
-    }
-    if(push && ('history' in window)){
-      try{ history.replaceState(null, '', '#' + id); }catch(e){ location.hash = id; }
-    }
-    if(narrow.matches){
-      setMenu(false);
-      var target = document.getElementById(id);
-      if(jump && target) target.scrollIntoView({ block: 'start' });
-    } else {
-      window.scrollTo(0, 0);
-    }
-  }
-  links.forEach(function(a){
-    a.addEventListener('click', function(e){ e.preventDefault(); show(a.getAttribute('href').slice(1), true, true); });
-  });
-  // In-page links (e.g. the summary's "view" links) switch section too.
-  document.querySelectorAll('main a[href^="#"]').forEach(function(a){
-    a.addEventListener('click', function(e){
-      var id = a.getAttribute('href').slice(1);
-      if(ids.indexOf(id) >= 0){ e.preventDefault(); show(id, true, true); }
-    });
-  });
-  if(prev) prev.addEventListener('click', function(){
-    var i = ids.indexOf(currentId()); if(i > 0) show(ids[i-1], true);
-  });
-  if(next) next.addEventListener('click', function(){
-    var i = ids.indexOf(currentId()); if(i < ids.length - 1) show(ids[i+1], true);
-  });
-  function currentId(){
-    var active = document.querySelector('.sidenav a.active');
-    return active ? active.getAttribute('href').slice(1) : ids[0];
-  }
-  window.addEventListener('hashchange', function(){ show(location.hash.slice(1), false, true); });
-  var initial = (location.hash && ids.indexOf(location.hash.slice(1)) >= 0) ? location.hash.slice(1) : null;
-  show(initial || ids[0], false, !!initial);
-  // Narrow screens: keep the menu's highlight on the section being read.
+  links.forEach(function(a){ a.addEventListener('click', function(){ setMenu(false); }); });
   var ticking = false;
-  window.addEventListener('scroll', function(){
-    if(!narrow.matches || ticking) return;
-    ticking = true;
-    requestAnimationFrame(function(){
-      ticking = false;
-      var cur = 0;
-      ids.forEach(function(sid, i){
-        var sec = document.getElementById(sid);
-        if(sec && sec.getBoundingClientRect().top <= 90) cur = i;
-      });
-      links.forEach(function(l, i){ l.classList.toggle('active', i === cur); });
+  function spy(){
+    ticking = false;
+    var cur = 0;
+    ids.forEach(function(sid, i){
+      var sec = document.getElementById(sid);
+      if(sec && sec.getBoundingClientRect().top <= 110) cur = i;
     });
-  }, { passive: true });
-  // Moving between narrow and wide layouts: return to the top of the current page.
-  if(narrow.addEventListener) narrow.addEventListener('change', function(){ setMenu(false); show(currentId(), false, narrow.matches); });
+    if(window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4){
+      // At the very bottom, the last section is the one being read.
+      var last = ids.length - 1;
+      while(last > 0 && links[last].classList.contains('same')) last--;
+      var hash = location.hash.slice(1);
+      cur = ids.indexOf(hash) >= 0 ? ids.indexOf(hash) : Math.max(cur, last);
+    }
+    links.forEach(function(l, i){ l.classList.toggle('active', i === cur); });
+  }
+  window.addEventListener('scroll', function(){ if(!ticking){ ticking = true; requestAnimationFrame(spy); } }, { passive: true });
+  window.addEventListener('hashchange', spy);
+  spy();
+  // On phones the performance plot is hidden; its values table is shown open.
+  function phoneFolds(){
+    document.querySelectorAll('.values-fold').forEach(function(d){ if(narrow.matches) d.open = true; });
+  }
+  phoneFolds();
+  if(narrow.addEventListener) narrow.addEventListener('change', function(){ setMenu(false); phoneFolds(); });
 })();
-// Generic tabsets: switch panels within a .tabset by matching data-tab values.
-// Used by the DAG section (Changes / Run A / Run B) and the resolved-config
-// section (Changes / Full diff).
+// Generic tabsets: switch panels within a .tabset by matching data-tab values
+// (the wiring section's Changes / Run A / Run B views).
 (function(){
   document.querySelectorAll('.tabset').forEach(function(set){
     var tabs = Array.prototype.slice.call(set.querySelectorAll('.tab'));

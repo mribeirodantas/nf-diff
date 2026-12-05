@@ -155,7 +155,7 @@ class HtmlReportRendererTest extends Specification {
                 [task(process: 'FOO', name: 'FOO (1)', hash: 'h2', display: [status: 'COMPLETED', script: 'y'])] )
 
         expect: 'the Tasks nav link carries its count'
-        html.contains('href="#tasks"><span class="nav-label">Tasks</span><span class="nav-count" title="1 difference">1</span>')
+        html.contains('href="#tasks"><span class="nav-label">Tasks</span><span class="nav-count" title="1 difference"><svg class="warn-ico"')
 
         and: 'sections without differences are grouped at the bottom, without a count'
         html.contains('<div class="sidenav-title">No differences</div>')
@@ -317,15 +317,21 @@ class HtmlReportRendererTest extends Specification {
 
     // ------------------------------------------------------ per-task content
 
-    def 'changed task renders a side-by-side script diff'() {
+    def 'changed task renders a script diff in both layouts with word-level marks'() {
         given:
         def html = render(
                 [task(process: 'FOO', name: 'FOO (1)', display: [status: 'COMPLETED', script: 'echo hi'])],
                 [task(process: 'FOO', name: 'FOO (1)', display: [status: 'COMPLETED', script: 'echo bye'])] )
 
-        expect:
-        html.contains('code-diff')
+        expect: 'inline and side-by-side panes, and the layout switch'
+        html.contains('class="dv-inline code"')
+        html.contains('class="dv-split code"')
+        html.contains('data-layout="split"')
         html.contains('class="pill changed"')
+
+        and: 'only the changed word is marked'
+        html.contains('echo <mark>hi</mark>')
+        html.contains('echo <mark>bye</mark>')
     }
 
     def 'only-in-A and only-in-B tasks render solo notes'() {
@@ -441,7 +447,7 @@ class HtmlReportRendererTest extends Specification {
                 cfg('conda.enabled',   null,  'true') ]  // only in Run B
     }
 
-    def 'resolved-config section renders a generic tabset with change cards and a full diff'() {
+    def 'resolved-config section shows changed keys as a diff and folds identical keys'() {
         given: 'a diff whose config layer carries changed and side-only keys'
         def t = task(process: 'FOO', name: 'FOO (1)', display: [status: 'COMPLETED', script: 'x'])
         def diff = new RunComparator().compare(snap('runA', [t]), snap('runB', [t]))
@@ -450,16 +456,17 @@ class HtmlReportRendererTest extends Specification {
         when:
         def html = new HtmlReportRenderer().render(diff)
 
-        then: 'the section uses the shared, generalized tab classes (not dag-specific)'
-        html.contains('class="tabset"')
-        html.contains('class="tab active" data-tab="changed"')
-        html.contains('data-tab="full"')
-        !html.contains('dag-tabset')
+        then: 'the config section offers the inline / side-by-side switch'
+        def section = html.substring(html.indexOf('id="config"'), html.indexOf('id="processes"'))
+        section.contains('data-layout="inline"')
+        section.contains('class="dv"')
 
-        and: 'the changed keys, as A/B cards, are the default panel'
-        html.contains('class="tab-panel is-active" data-tab="changed"')
-        html.contains('class="kcard"')
-        html.contains('process.memory')
+        and: 'changed keys are diffed with the changed word marked'
+        section.contains('process.memory = <mark>1</mark>.GB')
+        section.contains('process.memory = <mark>2</mark>.GB')
+
+        and: 'identical keys are folded underneath'
+        section.contains('1 identical key')
     }
 
     def 'full config diff keeps unchanged keys as context; changed-only drops them'() {
@@ -476,9 +483,9 @@ class HtmlReportRendererTest extends Specification {
 
         and: 'changed keys produce a - (Run A) then + (Run B) pair'
         full.contains('class="cl del"')
-        full.contains('process.memory = 1.GB')
+        full.contains('process.memory = <mark>1</mark>.GB')
         full.contains('class="cl ins"')
-        full.contains('process.memory = 2.GB')
+        full.contains('process.memory = <mark>2</mark>.GB')
 
         and: 'side-only keys produce a lone -/+ line'
         full.contains('docker.enabled = true')
@@ -488,7 +495,7 @@ class HtmlReportRendererTest extends Specification {
         def changed = renderer.configDiffPanel(config, true)
 
         then: 'the changes remain but the unchanged context is gone'
-        changed.contains('process.memory = 2.GB')
+        changed.contains('process.memory = <mark>2</mark>.GB')
         !changed.contains('class="cl eq"')
         !changed.contains('process.cpus = 1')
     }

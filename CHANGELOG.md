@@ -21,22 +21,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Colour-blind-safe run colours throughout the report.** Run A is blue and
   Run B orange everywhere — badges, bars, plots, "only in A/B" pills, DAG
   edges and text-diff lines — and every run mention carries its lettered
-  badge. Red/green no longer carries meaning anywhere in the report, so the
-  separate colour-blind palette toggle has been removed. Severity is shown by
-  weight (solid ✕ failed, outlined ~ changed, dashed = same).
-- **Report layout reworked around "what changed".** A sticky top bar names
-  both runs and the verdict; run cards add task, process and wall-time facts
-  (with the B/A fold change). The sidebar shows each section's difference
-  count and groups sections with none under "No differences". The summary
-  opens with a verdict sentence, a "what changed" table linking to each
-  section, and a tasks-by-process grid. Unchanged rows are folded in every
-  section; changed values mark only the part that differs; Processes and
-  Software are merged into one table with short tool names; the config section
-  defaults to per-key change cards; failures show the last stderr line; and
-  each section's background note sits behind an "About this section" toggle.
+  badge, so the separate colour-blind palette toggle has been removed. Status
+  uses green ✓ / red ✕ only alongside the words "succeeded" / "failed", and a
+  run Nextflow marked as succeeded is shown as succeeded even when some of its
+  tasks failed under `errorStrategy 'ignore'`.
+- **Report reworked as one long page.** The sections are no longer paginated:
+  the report scrolls top to bottom with a full-height sticky sidebar that
+  highlights the section being read. The top bar centres both runs with the
+  verdict beside them and shows the Nextflow icon next to the wordmark (the
+  favicon is now the official Nextflow icon). The summary opens with a
+  take-home sentence and a short note on what the report is and how to read
+  it, then the run cards (tasks, processes, failed tasks and wall-clock time,
+  with up/down change pills), a tasks-by-process grid (capped, with identical
+  processes hidden behind a button) and a "what changed" table. Sidebar counts
+  are amber with a warning sign. Every "About" note sits behind a button beside
+  its heading and opens smoothly.
+- **Word-level diffs, inline or side by side.** Config, task scripts and
+  containers, outputs and logs share one diff view with an Inline / Side by
+  side switch (remembered between visits; inline on phones) and highlight the
+  changed words within each line; wrapped lines stay right of the gutter.
+- **Lists instead of panels.** Tasks, outputs and logs are tables whose rows
+  expand to show details; nothing is expanded by default, identical items are
+  in a collapsed group at the end (the "hide unchanged" checkbox is gone), and
+  logs keep their natural order instead of putting failures first. Metadata,
+  config and process folds read "6 always differ" / "N identical" with a clear
+  Show / Hide control. Processes describe software changes in words ("new tool
+  version", "image rebuilt") and drop Wave image hashes. Performance pills name
+  the run ("B 2.4× slower"). In the wiring diagram, processes only in B sit
+  below the others so removed A edges stay visible.
 - **Mobile layout.** On narrow screens the section nav moves behind a menu
-  button in the top bar, every section is shown one after another, and the
-  menu jumps to a section (and highlights the one being read).
+  button in the top bar, tables turn into stacked row cards, and the
+  performance page shows its values table instead of the plot.
 - **Performance plot shows direction.** The diverging-bar chart is replaced by
   one plot per metric: an arrow from the Run A value to the Run B value on a
   shared log scale, grouped by process, with the label beside B giving the
