@@ -31,7 +31,13 @@ export default defineConfig({
         { label: 'Gallery', slug: 'gallery' },
         { label: 'Development', slug: 'development' },
       ],
-      customCss: ['./src/styles/custom.css'],
+      customCss: [
+        '@fontsource-variable/mona-sans/wdth.css',
+        '@fontsource/monaspace-argon/400.css',
+        '@fontsource/monaspace-argon/500.css',
+        '@fontsource/monaspace-argon/700.css',
+        './src/styles/custom.css',
+      ],
     }),
   ],
 });

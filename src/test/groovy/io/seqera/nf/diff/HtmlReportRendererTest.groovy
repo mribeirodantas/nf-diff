@@ -211,7 +211,9 @@ class HtmlReportRendererTest extends Specification {
         // a link the user chooses to follow, not an asset the browser auto-loads.
         // Strip anchor hrefs before asserting so this guard stays focused on its
         // stated intent: nothing is fetched over the network to render the report.
+        // The favicon is likewise embedded as a data: URI, so it is not fetched.
         def assets = html.replaceAll(/<a\b[^>]*>/, '<a>')
+                .replaceAll(/<link rel="icon" type="image\/svg\+xml" href="data:[^"]*">/, '')
         !assets.contains('<script src')
         !assets.contains('<link ')
         !assets.contains('http://')

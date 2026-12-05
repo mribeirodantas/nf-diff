@@ -1,4 +1,4 @@
-# nf-diff
+<h1><img src="assets/logo/nf-diff-logo-animated.svg" alt="nf-diff" height="72"></h1>
 
 [![Nextflow](https://img.shields.io/badge/nextflow-%E2%89%A525.04.0-brightgreen.svg)](https://www.nextflow.io/)
 [![CI](https://github.com/mribeirodantas/nf-diff/actions/workflows/ci.yml/badge.svg)](https://github.com/mribeirodantas/nf-diff/actions/workflows/ci.yml)
