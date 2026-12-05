@@ -35,9 +35,17 @@ class LineDiff {
     static class Op {
         Type type
         String text
+        /** Line numbers to show, when the ops are not a whole file (0 = count from 1). */
+        int lineA
+        int lineB
         Op(Type type, String text) {
             this.type = type
             this.text = text
+        }
+        Op(Type type, String text, int lineA, int lineB) {
+            this(type, text)
+            this.lineA = lineA
+            this.lineB = lineB
         }
     }
 

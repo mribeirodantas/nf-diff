@@ -41,6 +41,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   switch (remembered between visits; unified on phones) and highlight the
   changed words within each line. Unified lines wrap and stay right of the
   gutter; split lines do not wrap, and each side scrolls sideways.
+- **Jump links and line numbers.** Each square in the summary's task grid
+  links to its task (opening it), each process name to its row in Processes,
+  and the performance plot's process and task labels do the same. Diffs show
+  line numbers (a config key's position in the resolved config) and separate
+  hunks with a "⋯" row, like a GitHub diff. Expandable rows use the same caret
+  and Show / Hide button as folded groups, and the Unified / Split switch sits
+  beside the first diff of each expanded task, output or log.
 - **Shorter, plainer text.** The summary opens with just the verdict and an
   icon; the explanatory paragraphs are gone. Section headings are larger with
   more space between sections, and each "About" note is a short bullet list.

@@ -135,6 +135,11 @@ class HtmlReportRenderer {
         return parts.join(', ')
     }
 
+    /** Stable in-page anchor for a task or process name, e.g. "task-1x9k2". */
+    private static String anchor(String prefix, String name) {
+        return "${prefix}-${Integer.toUnsignedString((name ?: '').hashCode(), 36)}".toString()
+    }
+
     /** Short "11 tasks differ" / "identical" verdict for the top bar. */
     private static String shortVerdict(DiffResult diff) {
         if( diff.identical )
@@ -530,7 +535,7 @@ ${details}      </dl>
                 final failed = td.b != null && isFailed((td.b.status ?: td.b.display.get('status') ?: '').toUpperCase())
                 final cls = failed ? 'f' : (td.kind == Kind.CHANGED ? 'c' : (td.kind == Kind.ADDED ? 'b' : (td.kind == Kind.REMOVED ? 'a' : 's')))
                 final glyph = failed ? '✕' : (td.kind == Kind.ADDED ? 'B' : (td.kind == Kind.REMOVED ? 'A' : ''))
-                sq << "<i class=\"sq ${cls}\" title=\"${esc(td.key)}\">${glyph}</i>"
+                sq << "<a class=\"sq ${cls}\" href=\"#${anchor('task', td.key)}\" title=\"${esc(td.key)}\">${glyph}</a>"
             }
             if( tds.size() > MAX )
                 sq << "<span class=\"mu\">+${tds.size() - MAX}</span>"
@@ -542,10 +547,10 @@ ${details}      </dl>
             if( c ) counts << "${c} changed".toString()
             if( a ) counts << "${a} A only".toString()
             if( b ) counts << "${b} B only".toString()
-            if( s ) counts << "${s} same".toString()
+            if( s ) counts << "${s} identical".toString()
             final allSame = s == tds.size()
             if( allSame ) nSame++
-            body << "      <div class=\"tg-row${allSame ? ' same' : ''}\"><span class=\"mono tg-proc\">${esc(proc)}</span><span class=\"sqs\">${sq}</span><span class=\"mono mu tg-n\">${counts.join(' · ')}</span></div>\n"
+            body << "      <div class=\"tg-row${allSame ? ' same' : ''}\"><a class=\"mono tg-proc\" href=\"#${anchor('proc', proc)}\" title=\"Go to ${esc(proc)} in Processes\">${esc(proc)}</a><span class=\"sqs\">${sq}</span><span class=\"mono mu tg-n\">${counts.join(' · ')}</span></div>\n"
         }
         final btns = new StringBuilder()
         btns << '<button type="button" class="link-btn tg-more" hidden>Show all processes</button>'
@@ -730,7 +735,10 @@ ${body}    </div>
         final same = diff.config.findAll { FieldDiff fd -> !fd.changed }
         if( same ) {
             sb << "  <details class=\"fold\">${foldSummary("${same.size()} identical key${same.size() == 1 ? '' : 's'}")}\n"
-            sb << diffView([same.collect { FieldDiff fd -> new LineDiff.Op(LineDiff.Type.EQUAL, "${fd.field} = ${fd.valueA ?: fd.valueB}".toString()) }])
+            final pos = new HashMap<String, int[]>()
+            int pa = 0, pb = 0
+            diff.config.each { FieldDiff fd -> if( fd.valueA != null ) pa++; if( fd.valueB != null ) pb++; pos.put(fd.field, [pa, pb] as int[]) }
+            sb << diffView([same.collect { FieldDiff fd -> new LineDiff.Op(LineDiff.Type.EQUAL, "${fd.field} = ${fd.valueA ?: fd.valueB}".toString(), pos.get(fd.field)[0], pos.get(fd.field)[1]) }])
             sb << '  </details>\n'
         }
         sb << '</section>\n'
@@ -746,16 +754,21 @@ ${body}    </div>
     private String configDiffPanel(List<FieldDiff> config, boolean changedOnly) {
         final hunks = new ArrayList<List<LineDiff.Op>>()
         final ctx = new ArrayList<LineDiff.Op>()
+        // Line numbers are each key's position in that run's flattened config.
+        int na = 0
+        int nb = 0
         config.each { FieldDiff fd ->
+            if( fd.valueA != null ) na++
+            if( fd.valueB != null ) nb++
             if( fd.changed ) {
                 if( ctx ) { hunks << new ArrayList<LineDiff.Op>(ctx); ctx.clear() }
                 final h = new ArrayList<LineDiff.Op>()
-                if( fd.valueA != null ) h << new LineDiff.Op(LineDiff.Type.DELETE, "${fd.field} = ${fd.valueA}".toString())
-                if( fd.valueB != null ) h << new LineDiff.Op(LineDiff.Type.INSERT, "${fd.field} = ${fd.valueB}".toString())
+                if( fd.valueA != null ) h << new LineDiff.Op(LineDiff.Type.DELETE, "${fd.field} = ${fd.valueA}".toString(), na, 0)
+                if( fd.valueB != null ) h << new LineDiff.Op(LineDiff.Type.INSERT, "${fd.field} = ${fd.valueB}".toString(), 0, nb)
                 hunks << h
             }
             else if( !changedOnly ) {
-                ctx << new LineDiff.Op(LineDiff.Type.EQUAL, "${fd.field} = ${fd.valueA != null ? fd.valueA : fd.valueB}".toString())
+                ctx << new LineDiff.Op(LineDiff.Type.EQUAL, "${fd.field} = ${fd.valueA != null ? fd.valueA : fd.valueB}".toString(), na, nb)
             }
         }
         if( ctx ) hunks << ctx
@@ -797,8 +810,14 @@ ${body}    </div>
     }
 
     /** One rendered line: gutter letter plus text, laid out so wrapped text stays right of the gutter. */
-    private static String line(String cls, String gutter, String html) {
-        return "<div class=\"cl ${cls}\"><span class=\"gutter\">${gutter}</span><span class=\"lt\">${html}</span></div>".toString()
+    /** A unified-diff line: Run A and Run B line numbers, then the A/B mark and text. */
+    private static String uline(String cls, Integer na, Integer nb, String gutter, String html) {
+        return "<div class=\"cl ${cls}\"><span class=\"ln\">${na ?: ''}</span><span class=\"ln\">${nb ?: ''}</span><span class=\"gutter\">${gutter}</span><span class=\"lt\">${html}</span></div>".toString()
+    }
+
+    /** A split-diff line: one side's line number, then the A/B mark and text. */
+    private static String line(String cls, Integer n, String gutter, String html) {
+        return "<div class=\"cl ${cls}\"><span class=\"ln\">${n ?: ''}</span><span class=\"gutter\">${gutter}</span><span class=\"lt\">${html}</span></div>".toString()
     }
 
     /**
@@ -811,23 +830,31 @@ ${body}    </div>
         final uni = new StringBuilder()
         final left = new StringBuilder()
         final right = new StringBuilder()
+        // Line numbers count from 1 through all hunks, unless an op carries
+        // its own (a config key's position in the run's resolved config).
+        int ca = 0
+        int cb = 0
         hunks.eachWithIndex { List<LineDiff.Op> ops, int hi ->
             if( hi > 0 ) { uni << '<div class="hunk-sep"></div>'; left << '<div class="hunk-sep"></div>'; right << '<div class="hunk-sep"></div>' }
             int i = 0
             while( i < ops.size() ) {
                 final op = ops[i]
                 if( op.type == LineDiff.Type.EQUAL ) {
+                    ca = op.lineA ?: ca + 1
+                    cb = op.lineB ?: cb + 1
                     final t = esc(op.text)
-                    uni << line('eq', '', t)
-                    left << line('eq', '', t)
-                    right << line('eq', '', t)
+                    uni << uline('eq', ca, cb, '', t)
+                    left << line('eq', ca, '', t)
+                    right << line('eq', cb, '', t)
                     i++
                     continue
                 }
                 final dels = new ArrayList<String>()
                 final ins = new ArrayList<String>()
-                while( i < ops.size() && ops[i].type == LineDiff.Type.DELETE ) dels << ops[i++].text
-                while( i < ops.size() && ops[i].type == LineDiff.Type.INSERT ) ins << ops[i++].text
+                final nas = new ArrayList<Integer>()
+                final nbs = new ArrayList<Integer>()
+                while( i < ops.size() && ops[i].type == LineDiff.Type.DELETE ) { ca = ops[i].lineA ?: ca + 1; nas << ca; dels << ops[i++].text }
+                while( i < ops.size() && ops[i].type == LineDiff.Type.INSERT ) { cb = ops[i].lineB ?: cb + 1; nbs << cb; ins << ops[i++].text }
                 final n = Math.max(dels.size(), ins.size())
                 final ha = new ArrayList<String>()
                 final hb = new ArrayList<String>()
@@ -841,11 +868,11 @@ ${body}    </div>
                         if( k < ins.size() ) hb << esc(ins[k])
                     }
                 }
-                ha.each { String h -> uni << line('del', 'A', h) }
-                hb.each { String h -> uni << line('ins', 'B', h) }
+                ha.eachWithIndex { String h, int k -> uni << uline('del', nas[k], null, 'A', h) }
+                hb.eachWithIndex { String h, int k -> uni << uline('ins', null, nbs[k], 'B', h) }
                 for( int k = 0; k < n; k++ ) {
-                    left << (k < ha.size() ? line('del', 'A', ha[k]) : line('empty', '', ''))
-                    right << (k < hb.size() ? line('ins', 'B', hb[k]) : line('empty', '', ''))
+                    left << (k < ha.size() ? line('del', nas[k], 'A', ha[k]) : line('empty', null, '', ''))
+                    right << (k < hb.size() ? line('ins', nbs[k], 'B', hb[k]) : line('empty', null, '', ''))
                 }
             }
         }
@@ -919,7 +946,7 @@ ${body}    </div>
     private String procRow(ProcRow r) {
         final pd = r.pd
         String tasks = '<span class="mu">—</span>'
-        String pill = '<span class="pill unchanged">same</span>'
+        String pill = '<span class="pill unchanged">identical</span>'
         if( pd != null ) {
             tasks = pd.countA == pd.countB ? "${pd.countA}".toString()
                     : "${pd.countA} &rarr; <strong>${pd.countB}</strong>".toString()
@@ -933,7 +960,7 @@ ${body}    </div>
             pill = pd?.changed ? "<span class=\"pill changed\">task count, ${what}</span>" : "<span class=\"pill changed\">${what}</span>"
         }
         final was = pd?.renamed ? "<span class=\"rename-from\" title=\"${esc(pd.renameEvidence.join('; '))}\">was ${esc(pd.renamedFrom)}</span>" : ''
-        return "    <tr><th class=\"mono\">${esc(r.process)}${was}</th><td class=\"mono\">${tasks}</td><td class=\"mono small\">${softwareCell(r.sw)}</td><td>${pill}</td></tr>\n"
+        return "    <tr id=\"${anchor('proc', r.process)}\"><th class=\"mono\">${esc(r.process)}${was}</th><td class=\"mono\">${tasks}</td><td class=\"mono small\">${softwareCell(r.sw)}</td><td>${pill}</td></tr>\n"
     }
 
     private static final Pattern VERSION = Pattern.compile(/^v?\d+(\.\d+)+[\w.+-]*$/)
@@ -1030,7 +1057,7 @@ ${body}    </div>
         final slower = diff.regressions.count { RegressionDiff r -> r.regression } as int
         final faster = diff.regressions.size() - slower
         sb << heading('Performance', diff.regressions ? "${slower} slower · ${faster} faster in B" : null,
-                "<ul><li>Task metrics that changed by &ge; ${esc(thr)}%.</li><li>Each arrow goes from ${tag('a')} to ${tag('b')} (log scale).</li><li><em>Same work</em>: same cache hash. The change comes from the environment.</li></ul>")
+                "<ul><li>Task metrics that changed by &ge; ${esc(thr)}%.</li><li>Each arrow goes from ${tag('a')} to ${tag('b')} (log scale).</li><li><em>Identical work</em>: same cache hash. The change comes from the environment.</li></ul>")
         if( diff.regressions.isEmpty() ) {
             sb << "  <p class=\"mode-note\">No task metric (realtime, peak RSS, peak VMEM) changed by &ge; ${esc(thr)}% between the runs.</p>\n"
             sb << '</section>\n'
@@ -1164,7 +1191,7 @@ ${body}    </div>
         int y = RP_TOP
         byProc.each { String proc, List<RegressionDiff> l ->
             y += 14
-            svg << "      <text class=\"rp-grp\" x=\"0\" y=\"${y}\">${esc(proc)}</text>\n"
+            svg << "      <a class=\"rp-link\" href=\"#${anchor('proc', proc)}\"><title>Go to ${esc(proc)} in Processes</title><text class=\"rp-grp\" x=\"0\" y=\"${y}\">${esc(proc)}</text></a>\n"
             y += RP_GROUP_H - 14
             l.each { RegressionDiff r ->
                 y += RP_ROW_H / 2 as int
@@ -1173,9 +1200,9 @@ ${body}    </div>
                 final d = xb >= xa ? 1 : -1
                 final title = "${r.taskKey} — ${r.label}: ${Format.orNa(r.displayA)} → ${Format.orNa(r.displayB)} (${Format.signedPct(r.pctDelta)})${r.sameHash ? ', same work' : ''}".toString()
                 svg << "      <g class=\"rp-row ${r.regression ? 'worse' : 'better'}\"><title>${esc(title)}</title>"
-                svg << "<text class=\"rp-lbl\" x=\"16\" y=\"${y + 4}\">${esc(rowName(r))}</text>"
+                svg << "<a class=\"rp-link\" href=\"#${anchor('task', r.taskKey)}\"><text class=\"rp-lbl\" x=\"16\" y=\"${y + 4}\">${esc(rowName(r))}</text></a>"
                 if( r.sameHash )
-                    svg << "<text class=\"rp-same\" x=\"${RP_LABEL_W - 8}\" y=\"${y + 4}\" text-anchor=\"end\">= same work</text>"
+                    svg << "<text class=\"rp-same\" x=\"${RP_LABEL_W - 8}\" y=\"${y + 4}\" text-anchor=\"end\">= identical work</text>"
                 if( Math.abs(xb - xa) > 12 )
                     svg << "<line class=\"rp-stick\" x1=\"${fmt(xa)}\" y1=\"${y}\" x2=\"${fmt(xb - d * 9)}\" y2=\"${y}\" marker-end=\"url(#rp-ah)\"/>"
                 svg << "<circle class=\"rp-a\" cx=\"${fmt(xa)}\" cy=\"${y}\" r=\"6\"/><circle class=\"rp-b\" cx=\"${fmt(xb)}\" cy=\"${y}\" r=\"6\"/>"
@@ -1285,14 +1312,33 @@ ${body}    </div>
      * hidden body. Used for tasks, output files and logs so they read as one
      * table rather than separate panels.
      */
-    private static String listRow(String cls, String cells, String body, String extraAttr = '') {
+    private static String listRow(String cls, String cells, String rawBody, String extraAttr = '') {
+        final body = withDiffSwitch(rawBody)
         return """\
     <div class="trow ${cls}"${extraAttr}>
-      <div class="trow-hdr" role="button" tabindex="0" aria-expanded="false" onclick="toggleTask(this)"><span class="chev">▸</span>${cells}</div>
+      <div class="trow-hdr" role="button" tabindex="0" aria-expanded="false" onclick="toggleTask(this)"><span class="chev">▸</span>${cells}<span class="row-act"></span></div>
       <div class="trow-body">
 ${body}      </div>
     </div>
 """
+    }
+
+    /**
+     * Put the Unified / Split switch beside the first diff of an expanded row:
+     * at the right of the label line just above it, or on its own line.
+     * All switches set the same page-wide layout.
+     */
+    private static String withDiffSwitch(String body) {
+        final dv = body.indexOf('<div class="dv">')
+        if( dv < 0 )
+            return body
+        final lf = body.lastIndexOf('<div class="log-file">', dv)
+        if( lf >= 0 ) {
+            final end = body.indexOf('</div>', lf)
+            if( end > 0 && end < dv && body.substring(end + 6, dv).trim().isEmpty() )
+                return body.substring(0, end) + "<span class=\"dv-switch\">${DIFF_SWITCH}</span>" + body.substring(end)
+        }
+        return body.substring(0, dv) + "<div class=\"log-file dv-bar\"><span class=\"dv-switch\">${DIFF_SWITCH}</span></div>" + body.substring(dv)
     }
 
     // ------------------------------------------------------------- outputs
@@ -1314,14 +1360,14 @@ ${body}      </div>
         final nFiles = changed.sum(0) { DiffResult.OutputDiff od -> od.files.count { it.kind != Kind.UNCHANGED } } as int
         sb << "<section id=\"${id}\" class=\"section\">\n"
         final about = "<ul><li>The ${noun} files of each task, matched by path.</li><li>Compared by size and content hash. Changed text files get a diff.</li><li>Click a row to see its files.</li></ul>" + (note ? " ${esc(note)}" : '')
-        sb << heading(title, changed ? "${plural(nFiles, 'file differs', 'files differ')} in ${plural(changed.size(), 'task', 'tasks')}" : null, about, changed.any { DiffResult.OutputDiff od -> od.files.any { it.hasLineDiff() } })
+        sb << heading(title, changed ? "${plural(nFiles, 'file differs', 'files differ')} in ${plural(changed.size(), 'task', 'tasks')}" : null, about)
         if( changed.isEmpty() ) {
             sb << "  <p class=\"mode-note\">No ${noun}-file differences were detected across the compared tasks.</p>\n"
             sb << '</section>\n'
             return
         }
         sb << '  <div class="tlist">\n'
-        sb << '    <div class="tlist-head"><span></span><span>Task</span><span>Files</span><span>Process</span></div>\n'
+        sb << '    <div class="tlist-head"><span></span><span>Task</span><span>Files</span><span>Process</span><span></span></div>\n'
         changed.each { DiffResult.OutputDiff od ->
             final files = od.files.findAll { it.kind != Kind.UNCHANGED }
             final sameFiles = od.files.findAll { it.kind == Kind.UNCHANGED }
@@ -1332,7 +1378,7 @@ ${body}      </div>
             if( c ) counts << "${c} changed".toString()
             if( a ) counts << "${a} only in A".toString()
             if( b ) counts << "${b} only in B".toString()
-            if( sameFiles ) counts << "${sameFiles.size()} same".toString()
+            if( sameFiles ) counts << "${sameFiles.size()} identical".toString()
             final body = new StringBuilder()
             body << fileTable(files)
             files.findAll { it.kind == Kind.CHANGED && it.hasLineDiff() }.each { DiffResult.OutputFileDiff f ->
@@ -1431,15 +1477,14 @@ ${body}      </div>
         final same = diff.logs.findAll { DiffResult.LogDiff ld -> !ld.hasChanges() }
         sb << '<section id="logs" class="section">\n'
         sb << heading('Task logs', changed ? "${changed.size()} differ" : null,
-                '<ul><li><code>.command.out</code>, <code>.command.err</code> and <code>.command.log</code> of each task, with exit code and status.</li><li>Logs often change between runs. For information only.</li><li>Click a row to see its diffs.</li></ul>' + (diff.logsNote ? " ${esc(diff.logsNote)}" : ''),
-                !changed.isEmpty())
+                '<ul><li><code>.command.out</code>, <code>.command.err</code> and <code>.command.log</code> of each task, with exit code and status.</li><li>Logs often change between runs. For information only.</li><li>Click a row to see its diffs.</li></ul>' + (diff.logsNote ? " ${esc(diff.logsNote)}" : ''))
         if( changed.isEmpty() ) {
             sb << '  <p class="mode-note">No task log differences were detected across the compared tasks.</p>\n'
             sb << '</section>\n'
             return
         }
         sb << '  <div class="tlist">\n'
-        sb << '    <div class="tlist-head"><span></span><span>Task</span><span>What differs</span><span>Process</span></div>\n'
+        sb << '    <div class="tlist-head"><span></span><span>Task</span><span>What differs</span><span>Process</span><span></span></div>\n'
         changed.each { DiffResult.LogDiff ld ->
             final failedSide = DiffResult.failedExit(ld.exitB) ? 'b' : (DiffResult.failedExit(ld.exitA) ? 'a' : null)
             final bits = new ArrayList<String>()
@@ -1717,10 +1762,10 @@ ${body}      </div>
         sb << '<section id="tasks" class="section">\n'
         final about = '<ul><li>Tasks are matched by process and tag.</li><li>Click a row to see resource use, changed fields and script or container diffs.</li>' +
                 (diff.showObvious ? '' : '<li>Fields that always change (work dir, timing, resources) are not flagged. Use <code>--verbose</code> to flag them.</li>') + '</ul>'
-        sb << heading('Tasks', total ? "${total} differ" : null, about, true)
+        sb << heading('Tasks', total ? "${total} differ" : null, about)
         if( shown ) {
             sb << '  <div class="tlist">\n'
-            sb << '    <div class="tlist-head"><span></span><span>Task</span><span>What changed</span><span>Process</span></div>\n'
+            sb << '    <div class="tlist-head"><span></span><span>Task</span><span>What changed</span><span>Process</span><span></span></div>\n'
             shown.each { TaskDiff td -> sb << taskRow(td, diff.showObvious) }
             sb << '  </div>\n'
         }
@@ -1741,7 +1786,7 @@ ${body}      </div>
             case Kind.CHANGED: return '<span class="pill changed">changed</span>'
             case Kind.ADDED: return '<span class="pill added"><strong>B</strong> only</span>'
             case Kind.REMOVED: return '<span class="pill removed"><strong>A</strong> only</span>'
-            default: return '<span class="pill unchanged">same</span>'
+            default: return '<span class="pill unchanged">identical</span>'
         }
     }
 
@@ -1761,7 +1806,7 @@ ${body}      </div>
             renderSoloTask(body, td)
         else
             renderChangedTask(body, td, showObvious)
-        final attr = td.kind == Kind.UNCHANGED ? ' data-unchanged="1"' : ''
+        final attr = " id=\"${anchor('task', td.key)}\"" + (td.kind == Kind.UNCHANGED ? ' data-unchanged="1"' : '')
         return listRow("task ${kind}", "<span class=\"task-key mono\">${esc(td.key)}</span><span class=\"task-sum chips\">${sum}</span><span class=\"task-proc\">${esc(td.process())}</span>", body.toString(), attr)
     }
 
@@ -2089,8 +2134,8 @@ html[data-theme="light"] .theme-toggle .ti-light{display:inline}
 .main{flex:1;min-width:0;display:flex;flex-direction:column}
 .wrap{width:100%;max-width:1180px;padding:28px 36px 20px;flex:1}
 .section{margin:0 0 168px;scroll-margin-top:calc(var(--top) + 12px)}
-.sec-head{display:flex;align-items:baseline;justify-content:space-between;gap:16px;flex-wrap:wrap;margin:0 0 24px}
-.sec-head h2{font-size:52px;font-weight:800;line-height:1.05;letter-spacing:-.01em;margin:0;display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+.sec-head{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;margin:0 0 24px}
+.sec-head h2{font-size:52px;font-weight:800;line-height:1.05;letter-spacing:-.01em;margin:0;display:flex;align-items:center;gap:6px 22px;flex-wrap:wrap}
 .h-count{font:500 20px var(--mono);color:var(--muted);letter-spacing:0}
 .sec-tools{display:flex;align-items:center;gap:10px;margin-left:auto}
 .about-btn{cursor:pointer;font:500 13px var(--sans);color:var(--muted);background:none;border:1px solid var(--line);border-radius:6px;height:30px;padding:0 10px;display:inline-flex;align-items:center;gap:6px}
@@ -2153,7 +2198,13 @@ table.changes td.go{text-align:right;white-space:nowrap}
 .tg-row{display:grid;grid-template-columns:minmax(120px,190px) 1fr auto;gap:18px;align-items:center;padding:5px 0}
 .tg-row.same{display:none}
 .grid-card.show-same .tg-row.same{display:grid}
-.tg-proc{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tg-proc{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--txt);text-decoration:none}
+.tg-proc:hover{text-decoration:underline}
+a.sq{text-decoration:none;cursor:pointer}
+a.sq:hover{outline:2px solid var(--line2);outline-offset:1px}
+.trow[id],tr[id]{scroll-margin-top:calc(var(--top) + 16px)}
+@keyframes flash{from{background:var(--warn-bg,rgba(234,179,8,.25))}}
+.flash,.flash>th,.flash>td,.flash>.trow-hdr{animation:flash 1.6s ease-out}
 .sqs{display:flex;flex-wrap:wrap;gap:4px}
 .sq{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:3px;
   font:700 10px/1 var(--mono);font-style:normal;color:var(--bg)}
@@ -2240,19 +2291,24 @@ td.mono,th.mono,td.val{font-size:13px;font-family:var(--mono)}
 .tab-panel .dag-graph{margin-bottom:0}
 /* expandable list rows (tasks, files, logs): one table, not separate panels */
 .tlist{border:1px solid var(--line);border-radius:var(--radius);background:var(--panel);overflow:hidden}
-.tlist-head,.trow-hdr{display:grid;grid-template-columns:22px minmax(150px,1.1fr) minmax(0,2fr) minmax(90px,.8fr);gap:12px;align-items:center;padding:9px 14px}
+.tlist-head,.trow-hdr{display:grid;grid-template-columns:12px minmax(150px,1.1fr) minmax(0,2fr) minmax(90px,.8fr) auto;gap:12px;align-items:center;padding:9px 14px}
 .tlist-head{color:var(--muted);font-size:11.5px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;background:var(--panel2);border-bottom:1px solid var(--line)}
 .trow{border-bottom:1px solid var(--line)}
 .trow:last-child{border-bottom:none}
 .trow-hdr{cursor:pointer;user-select:none}
 .trow-hdr:hover{background:var(--panel2)}
 .trow-hdr:focus-visible{outline:2px solid var(--txt);outline-offset:-2px}
-.chev{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:4px;border:1px solid var(--line2);color:var(--muted);font-size:10px;transition:transform .15s ease}
+.chev{display:inline-block;color:var(--muted);font-size:11px;transition:transform .2s ease}
+.row-act{font-size:12.5px;font-weight:600;color:var(--muted);border:1px solid var(--line2);border-radius:5px;padding:1px 8px;justify-self:end}
+.row-act::after{content:"Show"}
+.trow.open>.trow-hdr .row-act::after{content:"Hide"}
+.trow-hdr:hover .row-act{color:var(--txt)}
+.tlist-head>span:last-child{width:46px}
 .trow.open>.trow-hdr .chev{transform:rotate(90deg);color:var(--txt)}
 .task-key{font-family:var(--mono);font-size:13.5px;font-weight:700;overflow-wrap:anywhere;min-width:0}
 .task-sum{color:var(--muted);font-size:12.5px;min-width:0}
 .task-proc{color:var(--muted);font-family:var(--mono);font-size:12.5px;overflow-wrap:anywhere;min-width:0}
-.trow-body{display:none;padding:12px 14px 16px 48px;border-top:1px solid var(--line);background:var(--bg)}
+.trow-body{display:none;padding:12px 14px 16px 38px;border-top:1px solid var(--line);background:var(--bg)}
 .trow.open>.trow-body{display:block}
 .solo-note{color:var(--muted);margin-top:0}
 .metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;margin:4px 0 16px}
@@ -2278,11 +2334,13 @@ html[data-diff="split"] .dv-split{display:block}
 .sp-col{overflow-x:auto;min-width:0}
 .sp-in{min-width:max-content}
 .sp .cl .lt{white-space:pre;overflow-wrap:normal}
-.cl .lt:empty::before{content:"\200b"}
 .sr-head{font:600 12px var(--sans);color:var(--muted);border-bottom:1px solid var(--line);background:var(--bg2)}
 .sr-head>div{padding:6px 12px;display:flex;align-items:center;gap:6px}
 .sr-head>div:first-child{border-right:1px solid var(--line)}
-.cl{display:grid;grid-template-columns:2.4em minmax(0,1fr);padding:0 12px 0 0;line-height:20px}
+.cl{display:grid;grid-template-columns:auto 2em minmax(0,1fr);padding:0 12px 0 0;line-height:20px;min-height:20px}
+.dv-inline .cl{grid-template-columns:auto auto 2em minmax(0,1fr)}
+.cl .ln{min-width:3.4em;padding:0 8px 0 6px;text-align:right;color:var(--muted);opacity:.75;user-select:none;border-right:1px solid var(--line);font-variant-numeric:tabular-nums}
+.cl.del .ln{background:var(--a3)} .cl.ins .ln{background:var(--b3)}
 .cl .gutter{text-align:center;color:var(--muted);user-select:none}
 .cl .lt{white-space:pre-wrap;overflow-wrap:anywhere;min-width:0}
 .cl.del{background:var(--a2);color:var(--a-ink)}
@@ -2296,6 +2354,8 @@ html[data-diff="split"] .dv-split{display:block}
 .hunk-sep::before{content:"⋯"}
 .diff-empty{color:var(--muted);font-size:13px;padding:12px}
 .log-file{margin:12px 0 4px;font-size:13px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.dv-switch{margin-left:auto}
+.dv-switch .seg{height:26px}
 /* performance dumbbell */
 .rp-plot{overflow-x:auto;border:1px solid var(--line);border-radius:var(--radius);background:var(--panel);margin-bottom:14px}
 .rp-title{padding:10px 16px 0;font-size:13px;font-weight:600;color:var(--muted)}
@@ -2304,6 +2364,9 @@ html[data-diff="split"] .dv-split{display:block}
 .rp-tick{fill:var(--muted);font:500 11px var(--mono)}
 .rp-grp{fill:var(--txt);font:700 12.5px var(--mono)}
 .rp-lbl{fill:var(--txt);font:500 12px var(--mono)}
+.rp-link{cursor:pointer}
+.rp-link text{text-decoration:none}
+.rp-link:hover text{text-decoration:underline}
 .rp-same{fill:var(--muted);font:500 11px var(--mono)}
 .rp-stick{stroke:var(--txt);stroke-width:2}
 .rp-ahp{fill:var(--txt)}
@@ -2375,7 +2438,7 @@ html:not([data-theme="light"]) .rp-tri{fill:var(--bg)}
   table.changes td.go{text-align:left}
   /* List rows stack: name and process on one line, the summary under them. */
   .tlist-head{display:none}
-  .trow-hdr{grid-template-columns:22px minmax(0,1fr) auto;row-gap:4px}
+  .trow-hdr{grid-template-columns:12px minmax(0,1fr) auto auto;row-gap:4px}
   .trow-hdr .task-sum{grid-column:2 / -1;grid-row:2}
   .trow-body{padding:10px 12px 14px}
   .tg-row{grid-template-columns:1fr;gap:4px}
@@ -2385,7 +2448,7 @@ html:not([data-theme="light"]) .rp-tri{fill:var(--bg)}
   .values-fold{border:0;background:none}
   .values-fold>table{border:1px solid var(--line);border-radius:var(--radius)}
   /* Side by side does not fit: always inline. */
-  .seg{display:none}
+  .seg,.dv-bar{display:none}
   html[data-diff="split"] .dv-inline{display:block}
   html[data-diff="split"] .dv-split{display:none}
 }
@@ -2401,6 +2464,20 @@ document.addEventListener('keydown', function(e){
   if((e.key === 'Enter' || e.key === ' ') && e.target.classList && e.target.classList.contains('trow-hdr')){
     e.preventDefault(); toggleTask(e.target);
   }
+});
+// Task-grid links: open whatever hides the target (an identical-items fold,
+// a collapsed task row), scroll to it and flash it.
+document.addEventListener('click', function(e){
+  var a = e.target.closest && e.target.closest('a[href^="#task-"],a[href^="#proc-"]');
+  if(!a) return;
+  var t = document.getElementById(a.getAttribute('href').slice(1));
+  if(!t) return;
+  e.preventDefault();
+  for(var d = t.parentElement; d; d = d.parentElement){ if(d.tagName === 'DETAILS') d.open = true; }
+  if(t.classList.contains('trow') && !t.classList.contains('open')) toggleTask(t.querySelector('.trow-hdr'));
+  t.scrollIntoView({block: 'start', behavior: 'smooth'});
+  t.classList.remove('flash'); void t.offsetWidth; t.classList.add('flash');
+  history.replaceState(null, '', a.getAttribute('href'));
 });
 // Give every table cell a copy of its column header (shown only on narrow
 // screens, where each row is laid out as a card of "label  value" lines).
