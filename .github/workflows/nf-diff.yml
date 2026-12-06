@@ -168,9 +168,13 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
-      # 2c. On failure, post/update a sticky PR comment linking to the logs
+      # 2c. On failure, post/update a sticky PR comment linking to the logs.
+      # Skipped for PRs from forks: their token is read-only, so the comment
+      # would fail too and hide the real error behind a 403.
       - name: Comment on PR with failure logs link
-        if: failure() && github.event_name == 'pull_request'
+        if: >-
+          failure() && github.event_name == 'pull_request' &&
+          github.event.pull_request.head.repo.full_name == github.repository
         uses: actions/github-script@v7
         with:
           script: |
@@ -181,7 +185,7 @@ jobs:
               marker,
               '### ❌ nf-diff dogfood run failed',
               '',
-              'The demo pipeline run did not complete, so no diff could be produced.',
+              'A step of the dogfood job failed. See the logs below for which one.',
               '',
               `📦 **Logs:** \`pipeline-logs-${context.runId}\`` +
                 (artifactUrl ? ` — [download](${artifactUrl})` : ''),

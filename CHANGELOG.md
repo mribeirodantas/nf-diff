@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **The GitHub Action no longer fails on pull requests from forks.** GitHub
+  gives those runs a read-only token, so `comment-pr` could not post and the
+  step failed even though the report was produced. The action now warns and
+  writes the report to the job summary instead.
+
 ## [0.9.7] - 2026-11-12
 
 ### Added
