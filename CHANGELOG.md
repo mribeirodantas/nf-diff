@@ -71,6 +71,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   one plot per metric: an arrow from the Run A value to the Run B value on a
   shared log scale, grouped by process, with the label beside B giving the
   values and the fold change in words ("2.4× slower", "9.5× faster").
+### Fixed
+
+- **The GitHub Action no longer fails on pull requests from forks.** GitHub
+  gives those runs a read-only token, so `comment-pr` could not post and the
+  step failed even though the report was produced. The action now warns and
+  writes the report to the job summary instead.
 
 ## [0.9.7] - 2026-11-12
 
