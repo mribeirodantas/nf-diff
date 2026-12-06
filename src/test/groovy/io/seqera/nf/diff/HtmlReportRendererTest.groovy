@@ -550,4 +550,110 @@ class HtmlReportRendererTest extends Specification {
         html.contains('&lt;script&gt;')
         !html.contains('<script>a')
     }
+
+    // ------------------------------------------------- review fixes (PR 60)
+
+    private static String plain(String html) { html.replaceAll(/<[^>]+>/, '') }
+
+    def 'markPair does not repeat a value that is the other one\'s prefix or suffix'() {
+        expect:
+        plain(HtmlReportRenderer.markPair(a, b)[0]) == a
+        plain(HtmlReportRenderer.markPair(a, b)[1]) == b
+
+        where:
+        a          | b
+        'results/' | 'results/run2'
+        '/x'       | 'y/x'
+        'a:1'      | 'a:2'
+    }
+
+    def 'md keeps ** inside code spans and still renders bold outside them'() {
+        when:
+        def out = HtmlReportRenderer.md('matching `**/tmp`, `**/cache` never count, see **identical**')
+
+        then:
+        out == 'matching <code>**/tmp</code>, <code>**/cache</code> never count, see <strong>identical</strong>'
+    }
+
+    def 'the summary says how many changed tasks would be recomputed'() {
+        given:
+        def diff = diffOf([task(process: 'FOO', name: 'FOO (1)', hash: 'h1', display: [status: 'COMPLETED'])],
+                [task(process: 'FOO', name: 'FOO (1)', hash: 'h2', display: [status: 'COMPLETED'])])
+        diff.tasksRecomputed = 1
+
+        when:
+        def html = new HtmlReportRenderer().render(diff)
+
+        then:
+        html.contains('recompute-note')
+        html.contains('<strong>1</strong> of 1 matched task would be recomputed')
+    }
+
+    def 'failure examples and rows use tasks of the same process, status and exit'() {
+        given:
+        def diff = new DiffResult(runA: snap('runA', []), runB: snap('runB', []))
+        diff.failuresA = [new DiffResult.TaskFailure(taskKey: 'ALIGN (s1)', process: 'ALIGN', status: 'FAILED', exit: '1')]
+        diff.failuresB = [new DiffResult.TaskFailure(taskKey: 'ALIGN (s1)', process: 'ALIGN', status: 'FAILED', exit: '1'),
+                          new DiffResult.TaskFailure(taskKey: 'ALIGN (s2)', process: 'ALIGN', status: 'FAILED', exit: '137'),
+                          new DiffResult.TaskFailure(taskKey: 'ALIGN (s3)', process: 'ALIGN', status: 'ABORTED', exit: '137')]
+        diff.failureGroups = [new DiffResult.FailureGroup(process: 'ALIGN', status: 'FAILED', exit: '137', countA: 0, countB: 1),
+                              new DiffResult.FailureGroup(process: 'ALIGN', status: 'ABORTED', exit: '137', countA: 0, countB: 1),
+                              new DiffResult.FailureGroup(process: 'ALIGN', status: 'FAILED', exit: '1', countA: 1, countB: 1)]
+        def r = new HtmlReportRenderer()
+
+        when:
+        def example = plain(r.changeRows(diff).find { it.id == 'failures' }.example)
+        def sb = new StringBuilder()
+        r.renderFailures(sb, diff)
+        def rows = sb.toString().split('<tr>').drop(2).collect { plain(it) }
+
+        then:
+        example.startsWith('ALIGN (s2) failed in B (exit 137)')
+        rows[0].contains('ALIGN (s2)') && !rows[0].contains('ALIGN (s3)')
+        rows[1].contains('ALIGN (s3)') && !rows[1].contains('ALIGN (s2)')
+    }
+
+    def 'a tailed log diff shows no line numbers, a whole one does'() {
+        given:
+        def ops = [new LineDiff.Op(LineDiff.Type.EQUAL, 'ctx'),
+                   new LineDiff.Op(LineDiff.Type.DELETE, 'old'),
+                   new LineDiff.Op(LineDiff.Type.INSERT, 'new')]
+        def r = new HtmlReportRenderer()
+
+        expect:
+        !(r.diffView([ops], false) =~ /<span class="ln">\d+<\/span>/)
+        r.diffView([ops], false).contains('no-ln')
+        r.diffView([ops]) =~ /<span class="ln">1<\/span>/
+        r.diffView([ops]).contains('<div class="dv">')
+    }
+
+    def 'zero values read "from zero" or "to zero", never a ratio word'() {
+        expect:
+        HtmlReportRenderer.pillLabel(new DiffResult.RegressionDiff(metric: 'peak_vmem', valueA: a, valueB: b, pctDelta: pct)) == label
+
+        and:
+        plain(HtmlReportRenderer.ratioText(0L, 5000L)) == '▲B slower, from zero'
+        plain(HtmlReportRenderer.ratioText(5000L, 0L)) == '▼B faster, to zero'
+
+        where:
+        a      | b      | pct                       || label
+        0L     | 2000L  | Double.POSITIVE_INFINITY  || 'B heavier, from zero'
+        2000L  | 0L     | -100d                     || 'B lighter, to zero'
+        1000L  | 3000L  | 200d                      || 'B 3.0× heavier'
+    }
+
+    def 'each performance plot has its own arrow marker id'() {
+        given:
+        def html = render(
+                [task(process: 'FOO', name: 'FOO (1)', hash: 'h', display: [status: 'COMPLETED', realtime: '10s', peak_rss: '100 MB'],
+                        raw: [realtime: 10_000L, peak_rss: 100_000_000L])],
+                [task(process: 'FOO', name: 'FOO (1)', hash: 'h', display: [status: 'COMPLETED', realtime: '30s', peak_rss: '300 MB'],
+                        raw: [realtime: 30_000L, peak_rss: 300_000_000L])])
+        def ids = html.findAll(/<marker id="([^"]+)"/) { all, id -> id }
+
+        expect:
+        ids.size() >= 2
+        ids.unique(false).size() == ids.size()
+        ids.every { html.contains("url(#${it})") }
+    }
 }

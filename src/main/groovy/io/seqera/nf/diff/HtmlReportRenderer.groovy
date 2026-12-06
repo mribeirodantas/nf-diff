@@ -360,6 +360,9 @@ ${details}      </dl>
         sb << '  </div>\n'
 
         sb << taskGrid(diff)
+        // Counted over every task present in both runs, not only the changed ones.
+        if( diff.tasksRecomputed > 0 )
+            sb << "  <p class=\"mode-note recompute-note\"><strong>${diff.tasksRecomputed}</strong> of ${plural(diff.tasksChanged + diff.tasksUnchanged, 'matched task', 'matched tasks')} would be recomputed rather than resumed (their cache hash differs).</p>\n"
 
         final rows = changeRows(diff)
         final changedRows = rows.findAll { ChangeRow r -> r.count > 0 }
@@ -401,7 +404,7 @@ ${details}      </dl>
             if( groups ) {
                 final g = groups.first()
                 final side = g.isNew() ? 'b' : 'a'
-                final f = (side == 'b' ? diff.failuresB : diff.failuresA).find { DiffResult.TaskFailure t -> t.process == g.process }
+                final f = tasksFor(g, side == 'b' ? diff.failuresB : diff.failuresA).find()
                 final what = f ? "<span class=\"mono\">${esc(f.taskKey)}</span>" : "<span class=\"mono\">${esc(g.process)}</span>"
                 ex = g.isNew()
                         ? "${what} failed in ${tag('b')} (exit ${esc(g.exit)}), passed in ${tag('a')}."
@@ -599,8 +602,7 @@ ${body}    </div>
             final pill = g.isNew() ? "<span class=\"pill added\">new in <strong>B</strong></span>"
                     : (g.isResolved() ? "<span class=\"pill removed\">fixed in <strong>B</strong></span>" : '<span class="pill">in both</span>')
             // Name the failing tasks themselves where the cache recorded them.
-            final tasks = (g.countB > 0 ? diff.failuresB : diff.failuresA)
-                    .findAll { DiffResult.TaskFailure t -> t.process == g.process && t.exit == g.exit }
+            final tasks = tasksFor(g, g.countB > 0 ? diff.failuresB : diff.failuresA)
             final names = tasks.take(3).collect { DiffResult.TaskFailure t ->
                 rowKeys.contains(t.taskKey) ? "<a href=\"#${anchor('task', t.taskKey)}\">${esc(t.taskKey)}</a>".toString() : esc(t.taskKey)
             }.join('<br>')
@@ -613,6 +615,11 @@ ${body}    </div>
         }
         sb << '  </tbody>\n  </table>\n'
         sb << '</section>\n'
+    }
+
+    /** The failed tasks that make up a failure group: same process, status and exit code. */
+    private static List<DiffResult.TaskFailure> tasksFor(DiffResult.FailureGroup g, List<DiffResult.TaskFailure> failures) {
+        return failures.findAll { DiffResult.TaskFailure t -> t.process == g.process && t.status == g.status && t.exit == g.exit }
     }
 
     /** Red ✕ (with a count when more than one) for failed, grey ✓ "ok" otherwise. */
@@ -828,8 +835,10 @@ ${body}    </div>
      * and a side-by-side pane; the page's layout switch shows one of them.
      * Within each hunk a run of Run A lines followed by a run of Run B lines is
      * paired line by line, and each pair gets word-level highlighting.
+     * With {@code numbered} false (a tailed log, whose real line numbers are
+     * unknown) no line numbers or hunk headers are shown.
      */
-    private String diffView(List<List<LineDiff.Op>> hunks) {
+    private String diffView(List<List<LineDiff.Op>> hunks, boolean numbered = true) {
         final uni = new StringBuilder()
         final left = new StringBuilder()
         final right = new StringBuilder()
@@ -851,7 +860,7 @@ ${body}    </div>
             headers << "@@ -${sa ?: pa},${na} +${sb ?: pb},${nb} @@".toString()
         }
         final firstAt = hunks ? (hunks[0].find { LineDiff.Op op -> op.lineA || op.lineB }) : null
-        final showHeaders = hunks.size() > 1 || (firstAt != null && (firstAt.lineA > 1 || firstAt.lineB > 1))
+        final showHeaders = numbered && (hunks.size() > 1 || (firstAt != null && (firstAt.lineA > 1 || firstAt.lineB > 1)))
         hunks.eachWithIndex { List<LineDiff.Op> ops, int hi ->
             if( showHeaders ) {
                 final hh = "<div class=\"hunk-sep\">${esc(headers[hi])}</div>"
@@ -864,9 +873,9 @@ ${body}    </div>
                     ca = op.lineA ?: ca + 1
                     cb = op.lineB ?: cb + 1
                     final t = esc(op.text)
-                    uni << uline('eq', ca, cb, '', t)
-                    left << line('eq', ca, '', t)
-                    right << line('eq', cb, '', t)
+                    uni << uline('eq', numbered ? ca : null, numbered ? cb : null, '', t)
+                    left << line('eq', numbered ? ca : null, '', t)
+                    right << line('eq', numbered ? cb : null, '', t)
                     i++
                     continue
                 }
@@ -889,18 +898,20 @@ ${body}    </div>
                         if( k < ins.size() ) hb << esc(ins[k])
                     }
                 }
-                ha.eachWithIndex { String h, int k -> uni << uline('del', nas[k], null, 'A', h) }
-                hb.eachWithIndex { String h, int k -> uni << uline('ins', null, nbs[k], 'B', h) }
+                ha.eachWithIndex { String h, int k -> uni << uline('del', numbered ? nas[k] : null, null, 'A', h) }
+                hb.eachWithIndex { String h, int k -> uni << uline('ins', null, numbered ? nbs[k] : null, 'B', h) }
                 for( int k = 0; k < n; k++ ) {
-                    left << (k < ha.size() ? line('del', nas[k], 'A', ha[k]) : line('empty', null, '', ''))
-                    right << (k < hb.size() ? line('ins', nbs[k], 'B', hb[k]) : line('empty', null, '', ''))
+                    left << (k < ha.size() ? line('del', numbered ? nas[k] : null, 'A', ha[k]) : line('empty', null, '', ''))
+                    right << (k < hb.size() ? line('ins', numbered ? nbs[k] : null, 'B', hb[k]) : line('empty', null, '', ''))
                 }
             }
         }
+        // The class goes on the panes: withDiffSwitch looks for a bare <div class="dv">.
+        final nl = numbered ? '' : ' no-ln'
         return """\
       <div class="dv">
-        <div class="dv-inline code">${uni}</div>
-        <div class="dv-split code"><div class="sr sr-head"><div>${tag('a')} ${esc(nameA)}</div><div>${tag('b')} ${esc(nameB)}</div></div><div class="sr sp"><div class="sp-col"><div class="sp-in">${left}</div></div><div class="sp-col"><div class="sp-in">${right}</div></div></div></div>
+        <div class="dv-inline code${nl}">${uni}</div>
+        <div class="dv-split code${nl}"><div class="sr sr-head"><div>${tag('a')} ${esc(nameA)}</div><div>${tag('b')} ${esc(nameB)}</div></div><div class="sr sp"><div class="sp-col"><div class="sp-in">${left}</div></div><div class="sp-col"><div class="sp-in">${right}</div></div></div></div>
       </div>
 """
     }
@@ -1137,7 +1148,7 @@ ${body}    </div>
         if( f == null || a == b )
             return ''
         final worse = b > a
-        return "<span class=\"vp ${worse ? 'slow' : 'fast'} small\"><i>${worse ? '▲' : '▼'}</i>B ${esc(f)} ${worse ? 'slower' : 'faster'}</span>".toString()
+        return "<span class=\"vp ${worse ? 'slow' : 'fast'} small\"><i>${worse ? '▲' : '▼'}</i>${esc(foldPhrase(f, worse ? 'slower' : 'faster'))}</span>".toString()
     }
 
     // Geometry for the dumbbell plot (user-space SVG units).
@@ -1203,7 +1214,8 @@ ${body}    </div>
         svg << "  <div class=\"rp-plot\">\n"
         svg << "    <div class=\"rp-title\">${esc(rows.first().label)}</div>\n"
         svg << "    <svg class=\"rp-svg\" viewBox=\"0 0 ${RP_W} ${h}\" width=\"${RP_W}\" height=\"${h}\" role=\"img\" aria-label=\"${esc(rows.first().label)}: Run A to Run B per task\">\n"
-        svg << '      <defs><marker id="rp-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" markerUnits="userSpaceOnUse" orient="auto"><path class="rp-ahp" d="M0 0L10 5L0 10z"/></marker></defs>\n'
+        // One marker per plot, so each SVG's id is unique on the page.
+        svg << "      <defs><marker id=\"rp-ah-${esc(metric)}\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"7\" markerHeight=\"7\" markerUnits=\"userSpaceOnUse\" orient=\"auto\"><path class=\"rp-ahp\" d=\"M0 0L10 5L0 10z\"/></marker></defs>\n"
         niceTicks(lgLo, lgHi).each { double v ->
             final x = fmt(scale(Math.round(v) as Long) as double)
             svg << "      <line class=\"rp-grid\" x1=\"${x}\" y1=\"${RP_TOP - 8}\" x2=\"${x}\" y2=\"${h - 4}\"/>"
@@ -1225,7 +1237,7 @@ ${body}    </div>
                 if( r.sameHash )
                     svg << "<text class=\"rp-same\" x=\"${RP_LABEL_W - 8}\" y=\"${y + 4}\" text-anchor=\"end\">= identical work</text>"
                 if( Math.abs(xb - xa) > 12 )
-                    svg << "<line class=\"rp-stick\" x1=\"${fmt(xa)}\" y1=\"${y}\" x2=\"${fmt(xb - d * 9)}\" y2=\"${y}\" marker-end=\"url(#rp-ah)\"/>"
+                    svg << "<line class=\"rp-stick\" x1=\"${fmt(xa)}\" y1=\"${y}\" x2=\"${fmt(xb - d * 9)}\" y2=\"${y}\" marker-end=\"url(#rp-ah-${esc(metric)})\"/>"
                 svg << "<circle class=\"rp-a\" cx=\"${fmt(xa)}\" cy=\"${y}\" r=\"6\"/><circle class=\"rp-b\" cx=\"${fmt(xb)}\" cy=\"${y}\" r=\"6\"/>"
                 // Label next to B: "A → B" times, then the verdict pill.
                 final tt = "${Format.orNa(r.displayA)} → ${Format.orNa(r.displayB)}".toString()
@@ -1264,8 +1276,17 @@ ${body}    </div>
     private static String pillLabel(RegressionDiff r) {
         final time = isTimeMetric(r.metric)
         final word = r.regression ? (time ? 'slower' : 'heavier') : (time ? 'faster' : 'lighter')
-        final f = foldText(r.valueA, r.valueB)
-        return (f == null || f == 'new' || f == 'gone') ? "B ${word}, from zero".toString() : "B ${f} ${word}".toString()
+        return foldPhrase(foldText(r.valueA, r.valueB), word)
+    }
+
+    /**
+     * "B 2.4× slower", or, when one side is zero and no ratio exists,
+     * "B slower, from zero" (A was zero) / "B faster, to zero" (B is zero).
+     */
+    private static String foldPhrase(String fold, String word) {
+        if( fold == 'new' ) return "B ${word}, from zero".toString()
+        if( fold == 'gone' ) return "B ${word}, to zero".toString()
+        return fold == null ? "B ${word}".toString() : "B ${fold} ${word}".toString()
     }
 
     private static double labelWidth(RegressionDiff r) {
@@ -1520,7 +1541,8 @@ ${body}      </div>
                 if( f.truncated )
                     body << ' <span class="tag-auto" title="Tailed to the line cap">tailed</span>'
                 body << "</div>\n"
-                body << diffView([f.ops])
+                // A tailed log starts part-way through the file, so its line numbers are unknown.
+                body << diffView([f.ops], !f.truncated)
             }
             if( ld.statusChanged )
                 body << "      <p class=\"mu small\">Status ${esc(ld.statusA ?: Format.NA)} &rarr; ${esc(ld.statusB ?: Format.NA)}</p>\n"
@@ -1979,7 +2001,8 @@ ${body}      </div>
         final suf = v.substring(v.length() - s)
         final out = new StringBuilder()
         if( pre ) out << "<span class=\"dim\">${esc(pre)}</span>"
-        out << "<mark class=\"${cls}\">${esc(mid ?: v)}</mark>"
+        // Empty when this value is the other one's prefix or suffix: nothing to mark.
+        if( mid ) out << "<mark class=\"${cls}\">${esc(mid)}</mark>"
         if( suf ) out << "<span class=\"dim\">${esc(suf)}</span>"
         return out.toString()
     }
@@ -2004,10 +2027,30 @@ ${body}      </div>
         return RunSnapshot.statusLabel(raw)
     }
 
-    /** HTML-escape text for safe embedding. */
-    /** Escape a note, then render its `code` and **bold** spans. */
+    private static final Pattern MD_CODE = Pattern.compile(/`([^`]+)`/)
+    private static final Pattern MD_SLOT = Pattern.compile(/\u0000(\d+)\u0000/)
+
+    /**
+     * Escape a note, then render its `code` and **bold** spans. Code spans are
+     * set aside first so a {@code **} inside one (a glob such as {@code **}/tmp)
+     * is never read as bold.
+     */
     private static String md(String s) {
-        return esc(s).replaceAll(/`([^`]+)`/, '<code>$1</code>').replaceAll(/\*\*([^*]+)\*\*/, '<strong>$1</strong>')
+        final codes = new ArrayList<String>()
+        final m = MD_CODE.matcher(esc(s))
+        final sb = new StringBuffer()
+        while( m.find() ) {
+            codes.add(m.group(1))
+            m.appendReplacement(sb, Matcher.quoteReplacement("\u0000${codes.size() - 1}\u0000".toString()))
+        }
+        m.appendTail(sb)
+        final bolded = sb.toString().replaceAll(/\*\*([^*]+)\*\*/, '<strong>$1</strong>')
+        final r = MD_SLOT.matcher(bolded)
+        final out = new StringBuffer()
+        while( r.find() )
+            r.appendReplacement(out, Matcher.quoteReplacement("<code>${codes[Integer.parseInt(r.group(1))]}</code>".toString()))
+        r.appendTail(out)
+        return out.toString()
     }
 
     /** A note appended to an about panel, as its own paragraph. */
@@ -2015,6 +2058,7 @@ ${body}      </div>
         return s ? "<p>${md(s)}</p>".toString() : ''
     }
 
+    /** HTML-escape text for safe embedding. */
     private static String esc(String s) {
         if( s == null )
             return ''
@@ -2392,6 +2436,7 @@ html[data-diff="split"] .dv-split{display:block}
 .dv-inline .cl{grid-template-columns:auto auto 2em minmax(0,1fr)}
 .cl .ln{min-width:3.4em;padding:0 8px 0 6px;text-align:right;color:var(--muted);opacity:.75;user-select:none;border-right:1px solid var(--line);font-variant-numeric:tabular-nums}
 .cl.del .ln{background:var(--a3)} .cl.ins .ln{background:var(--b3)}
+.no-ln .cl .ln{min-width:0;padding:0;border-right:0}
 .cl .gutter{text-align:center;color:var(--muted);user-select:none}
 .cl .lt{white-space:pre-wrap;overflow-wrap:anywhere;min-width:0}
 .cl.del{background:var(--a2);color:var(--a-ink)}
