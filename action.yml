@@ -122,7 +122,9 @@ inputs:
       Post the report as a pull-request comment (best with format=md). Requires a
       token. If the rendered comment would exceed GitHub's 65,536-character
       comment limit, a shortened summary is posted instead, with a link to the
-      full HTML report artifact.
+      full HTML report artifact. If the comment cannot be posted (for example on
+      a pull request from a fork, whose token is read-only), the step warns and
+      writes the report to the job summary instead of failing.
     required: false
     default: 'false'
   github-token:
@@ -404,8 +406,14 @@ runs:
           && gh api --method PATCH "repos/${repo}/issues/comments/${existing}" \
                -F body=@nf-diff-comment.md > /dev/null; then
           echo "Updated nf-diff comment ${existing}."
+        elif gh pr comment "$pr" --repo "$repo" --body-file nf-diff-comment.md; then
+          echo "Posted nf-diff comment."
         else
-          gh pr comment "$pr" --repo "$repo" --body-file nf-diff-comment.md
+          # Most often a pull request from a fork: GitHub gives those runs a
+          # read-only token whatever the workflow's permissions say. The report
+          # is still produced, so show it in the job summary instead of failing.
+          echo "::warning::nf-diff could not comment on the pull request (a PR from a fork gets a read-only token). The report is in the job summary instead."
+          cat nf-diff-comment.md >> "$GITHUB_STEP_SUMMARY"
         fi
 
     - name: Enforce fail-on-change
