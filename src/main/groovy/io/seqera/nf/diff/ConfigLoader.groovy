@@ -276,7 +276,7 @@ class ConfigLoader {
         try {
             final current = new AssetManager(CommandParams.projectName(command)).getCurrentRevision()
             if( current && current != wanted )
-                return "pipeline config was read from the local checkout at '${current}', but the run used -r ${wanted}".toString()
+                return "pipeline config was read from the local checkout at `${current}`, but the run used `-r ${wanted}`".toString()
         }
         catch( Exception e ) {
             log.debug "nf-diff: could not read asset revision: ${e.message}"

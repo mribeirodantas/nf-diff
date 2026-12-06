@@ -1276,7 +1276,7 @@ class RunComparatorTest extends Specification {
         and: 'with it, the runs are identical and the note says what was skipped'
         ignoring.identical
         ignoring.outputs[0].ignoredFiles == ['report.html']
-        ignoring.outputsNote.contains('1 file(s) matching --outputs-ignore (`*.html`) were skipped')
+        ignoring.outputsNote.contains('1 file(s) matching `--outputs-ignore` (`*.html`) were skipped')
     }
 
     def '--numeric-tolerance lets floating-point noise in outputs through and says so'() {
@@ -1299,6 +1299,6 @@ class RunComparatorTest extends Specification {
         !exact.identical
         tolerant.identical
         tolerant.outputs[0].files[0].withinTolerance
-        tolerant.outputsNote.contains('compared with --numeric-tolerance=1.0E-9; 1 file(s) differed only within it')
+        tolerant.outputsNote.contains('compared with `--numeric-tolerance=1.0E-9`; 1 file(s) differed only within it')
     }
 }

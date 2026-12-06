@@ -288,7 +288,9 @@ ${details}      </dl>
             same.each { NavItem n -> navLink(sb, "#${n.id}", n.label, null, false, true) }
         }
         sb << '  <div class="nav-foot"><button class="theme-switch" id="theme-toggle" type="button" role="switch" aria-checked="false" aria-label="Dark theme" title="Light / dark theme">'
-        sb << '<span class="ts-ico ts-sun">' << ICON_SUN << '</span><span class="ts-track"><span class="ts-knob"></span></span><span class="ts-ico ts-moon">' << ICON_MOON << '</span></button></div>\n'
+        sb << '<span class="ts-ico ts-sun">' << ICON_SUN << '</span><span class="ts-track"><span class="ts-knob"></span></span><span class="ts-ico ts-moon">' << ICON_MOON << '</span></button>'
+        final ver = pluginVersion()
+        sb << '<a class="nav-ver" href="' << HOMEPAGE << '" target="_blank" rel="noopener noreferrer">nf-diff' << (ver ? " v${esc(ver)}" : '') << '</a></div>\n'
         sb << '</nav>\n'
     }
 
@@ -349,7 +351,7 @@ ${details}      </dl>
         sb << '    <div class="hero-text">\n'
         sb << "      <h1 class=\"takehome ${diff.identical ? 'same' : 'diff'}\">${diff.identical ? "These runs are identical ${ICON_OK_BIG}" : "These runs differ ${ICON_WARN_BIG}"}</h1>\n"
         sb << '    </div>\n'
-        sb << '    <div class="hero-logo">' << brandMark('hero-mark') << '</div>\n'
+        sb << '    <a class="hero-logo" href="' << HOMEPAGE << '" target="_blank" rel="noopener noreferrer" title="nf-diff homepage">' << brandMark('hero-mark') << '</a>\n'
         sb << '  </div>\n'
 
         sb << '  <div class="runs">\n'
@@ -568,7 +570,7 @@ ${body}    </div>
 
     private void renderWarnings(StringBuilder sb, DiffResult diff) {
         diff.warnings.each { String w ->
-            sb << "  <p class=\"warn-note\"><strong>⚠</strong> ${esc(w)}</p>\n"
+            sb << "  <p class=\"warn-note\"><strong>⚠</strong> ${md(w)}</p>\n"
         }
     }
 
@@ -577,6 +579,7 @@ ${body}    </div>
             return
         sb << '<section id="failures" class="section">\n'
         final nf = diff.newFailureCount()
+        final rowKeys = diff.tasks.findAll { TaskDiff td -> td.kind != Kind.UNCHANGED }.collect { TaskDiff td -> td.key } as Set<String>
         sb << heading('Failures', nf ? "${nf} new" : null,
                 '<ul><li>Failed tasks, grouped by process, status and exit code.</li><li><strong>new in B</strong>: fails only in Run B.</li><li><strong>fixed in B</strong>: failed in Run A, not in Run B.</li><li>A run can succeed with failed tasks (<code>errorStrategy \'ignore\'</code>).</li></ul>')
 
@@ -598,7 +601,9 @@ ${body}    </div>
             // Name the failing tasks themselves where the cache recorded them.
             final tasks = (g.countB > 0 ? diff.failuresB : diff.failuresA)
                     .findAll { DiffResult.TaskFailure t -> t.process == g.process && t.exit == g.exit }
-            final names = tasks.take(3).collect { DiffResult.TaskFailure t -> esc(t.taskKey) }.join('<br>')
+            final names = tasks.take(3).collect { DiffResult.TaskFailure t ->
+                rowKeys.contains(t.taskKey) ? "<a href=\"#${anchor('task', t.taskKey)}\">${esc(t.taskKey)}</a>".toString() : esc(t.taskKey)
+            }.join('<br>')
             final more = tasks.size() > 3 ? "<br><span class=\"mu\">+${tasks.size() - 3} more</span>" : ''
             final err = tasks ? lastErrorLine(diff, tasks.first().taskKey) : null
             sb << "    <tr><th class=\"mono\">${names ?: esc(g.process)}${more}</th>"
@@ -669,7 +674,7 @@ ${body}    </div>
         sb << '<section id="params" class="section">\n'
         final changed = diff.params.findAll { FieldDiff fd -> fd.isHighlighted(ob) }
         sb << heading('Parameters &amp; options', diff.params ? "${changed.size()} differ" : null,
-                '<ul><li>Params (<code>--foo</code>) and options (<code>-profile</code>, <code>-r</code>) from the launch command and <code>-params-file</code>.</li><li><em>Source</em>: command line, params file or both. The command line wins.</li><li>Defaults and values from config files are in <a href="#config">Configuration</a>.</li></ul>')
+                '<ul><li>Params (<code>--foo</code>) and options (<code>-profile</code>, <code>-r</code>) from the launch command and <code>-params-file</code>.</li><li><strong>Source</strong>: command line, params file or both. The command line wins.</li><li>Defaults and values from config files are in <a href="#config">Configuration</a>.</li></ul>')
         if( diff.params.isEmpty() ) {
             sb << '  <p class="mode-note">No command-line parameters were recorded for these runs.</p>\n'
             sb << '</section>\n'
@@ -716,16 +721,16 @@ ${body}    </div>
         final changed = diff.config.findAll { FieldDiff fd -> fd.isHighlighted(ob) }
         sb << '<section id="config" class="section">\n'
         final about = '<ul><li>The resolved config of each run, as <code>key = value</code> lines.</li><li>Changed words are highlighted.</li><li>Identical keys are folded.</li></ul>' +
-                (diff.configNote ? " ${esc(diff.configNote)}" : '')
+                aboutNote(diff.configNote)
         sb << heading('Resolved configuration', diff.config ? "${changed.size()} differ" : null, about, !diff.config.isEmpty())
         final provWarning = diff.configProvenance?.warning()
         if( provWarning ) {
             sb << '  <details class="caveat"><summary><strong>⚠</strong> Rebuilt from the current checkout, not a snapshot from launch time. Differences caused by code changes may be missing.</summary>\n'
-            sb << "    <p>${esc(provWarning)}</p>\n  </details>\n"
+            sb << "    <p>${md(provWarning)}</p>\n  </details>\n"
         }
         if( diff.config.isEmpty() ) {
             if( diff.configNote )
-                sb << "  <p class=\"mode-note\">${esc(diff.configNote)}</p>\n"
+                sb << "  <p class=\"mode-note\">${md(diff.configNote)}</p>\n"
             sb << '</section>\n'
             return
         }
@@ -939,7 +944,7 @@ ${body}    </div>
         final same = rows.findAll { ProcRow r -> !r.changed }
         sb << '<section id="processes" class="section">\n'
         sb << heading('Processes &amp; software', "${changed.size()} differ",
-                '<ul><li>Task count, container and Conda spec for each process.</li><li><em>new tool version</em>: a tool version changed.</li><li><em>image rebuilt</em>: same tools and versions, new image (for example, a new Wave build).</li><li><em>different tools</em>: the tools changed.</li><li>Hover a tool name to see the full image.</li></ul>')
+                '<ul><li>Task count, container and Conda spec for each process.</li><li><strong>new tool version</strong>: a tool version changed.</li><li><strong>image rebuilt</strong>: same tools and versions, new image (for example, a new Wave build).</li><li><strong>different tools</strong>: the tools changed.</li><li>Hover a tool name to see the full image.</li></ul>')
         if( changed ) {
             sb << '  <table class="proc">\n'
             sb << '    <thead><tr><th>Process</th><th>Tasks</th><th>Software</th><th>Change</th></tr></thead>\n  <tbody>\n'
@@ -1073,7 +1078,7 @@ ${body}    </div>
         final slower = diff.regressions.count { RegressionDiff r -> r.regression } as int
         final faster = diff.regressions.size() - slower
         sb << heading('Performance', diff.regressions ? "${slower} slower · ${faster} faster in B" : null,
-                "<ul><li>Task metrics that changed by &ge; ${esc(thr)}%.</li><li>Each arrow goes from ${tag('a')} to ${tag('b')} (log scale).</li><li><em>Identical work</em>: same cache hash. The change comes from the environment.</li></ul>")
+                "<ul><li>Task metrics that changed by &ge; ${esc(thr)}%.</li><li>Each arrow goes from ${tag('a')} to ${tag('b')} (log scale).</li><li><strong>Identical work</strong>: same cache hash. The change comes from the environment.</li></ul>")
         if( diff.regressions.isEmpty() ) {
             sb << "  <p class=\"mode-note\">No task metric (realtime, peak RSS, peak VMEM) changed by &ge; ${esc(thr)}% between the runs.</p>\n"
             sb << '</section>\n'
@@ -1214,7 +1219,7 @@ ${body}    </div>
                 final xa = scale(r.valueA) as double
                 final xb = scale(r.valueB) as double
                 final d = xb >= xa ? 1 : -1
-                final title = "${r.taskKey} — ${r.label}: ${Format.orNa(r.displayA)} → ${Format.orNa(r.displayB)} (${Format.signedPct(r.pctDelta)})${r.sameHash ? ', same work' : ''}".toString()
+                final title = "${r.taskKey}, ${r.label}: ${Format.orNa(r.displayA)} → ${Format.orNa(r.displayB)} (${Format.signedPct(r.pctDelta)})${r.sameHash ? ', identical work' : ''}".toString()
                 svg << "      <g class=\"rp-row ${r.regression ? 'worse' : 'better'}\"><title>${esc(title)}</title>"
                 svg << "<a class=\"rp-link\" href=\"#${anchor('task', r.taskKey)}\"><text class=\"rp-lbl\" x=\"16\" y=\"${y + 4}\">${esc(rowName(r))}</text></a>"
                 if( r.sameHash )
@@ -1375,7 +1380,7 @@ ${body}      </div>
         final same = diffs.findAll { DiffResult.OutputDiff od -> !od.hasChanges() }
         final nFiles = changed.sum(0) { DiffResult.OutputDiff od -> od.files.count { it.kind != Kind.UNCHANGED } } as int
         sb << "<section id=\"${id}\" class=\"section\">\n"
-        final about = "<ul><li>The ${noun} files of each task, matched by path.</li><li>Compared by size and content hash. Changed text files get a diff.</li><li>Click a row to see its files.</li></ul>" + (note ? " ${esc(note)}" : '')
+        final about = "<ul><li>The ${noun} files of each task, matched by path.</li><li>Compared by size and content hash. Changed text files get a diff.</li><li>Click a row to see its files.</li></ul>" + aboutNote(note)
         sb << heading(title, changed ? "${plural(nFiles, 'file differs', 'files differ')} in ${plural(changed.size(), 'task', 'tasks')}" : null, about)
         if( changed.isEmpty() ) {
             sb << "  <p class=\"mode-note\">No ${noun}-file differences were detected across the compared tasks.</p>\n"
@@ -1457,7 +1462,7 @@ ${body}      </div>
         final same = all.findAll { DiffResult.OutputFileDiff f -> f.kind == Kind.UNCHANGED }
         sb << '<section id="published" class="section">\n'
         sb << heading('Published outputs', changed ? plural(changed.size(), 'file differs', 'files differ') : null,
-                '<ul><li>The published output folders of the two runs, compared file by file.</li></ul>' + (diff.publishedNote ? " ${esc(diff.publishedNote)}" : ''),
+                '<ul><li>The published output folders of the two runs, compared file by file.</li></ul>' + aboutNote(diff.publishedNote),
                 changed.any { it.hasLineDiff() })
         if( changed.isEmpty() ) {
             sb << '  <p class="mode-note">No published-output differences were detected between the two directories.</p>\n'
@@ -1493,7 +1498,7 @@ ${body}      </div>
         final same = diff.logs.findAll { DiffResult.LogDiff ld -> !ld.hasChanges() }
         sb << '<section id="logs" class="section">\n'
         sb << heading('Task logs', changed ? "${changed.size()} differ" : null,
-                '<ul><li><code>.command.out</code>, <code>.command.err</code> and <code>.command.log</code> of each task, with exit code and status.</li><li>Logs often change between runs. For information only.</li><li>Click a row to see its diffs.</li></ul>' + (diff.logsNote ? " ${esc(diff.logsNote)}" : ''))
+                '<ul><li><code>.command.out</code>, <code>.command.err</code> and <code>.command.log</code> of each task, with exit code and status.</li><li>Logs often change between runs. For information only.</li><li>Click a row to see its diffs.</li></ul>' + aboutNote(diff.logsNote))
         if( changed.isEmpty() ) {
             sb << '  <p class="mode-note">No task log differences were detected across the compared tasks.</p>\n'
             sb << '</section>\n'
@@ -1537,7 +1542,7 @@ ${body}      </div>
         final changed = diff.dag.findAll { DiffResult.DagEdgeDiff d -> d.isAdded() || d.isRemoved() }
         sb << '<section id="dag" class="section">\n'
         sb << heading('Process wiring', changed ? plural(changed.size(), 'edge differs', 'edges differ') : null,
-                '<ul><li>Which process feeds which, from the DAG of each run.</li><li><em>Changes</em>: both runs in one graph. Solid orange is only in Run B. Dashed blue is only in Run A.</li><li>The other tabs show the graph of each run.</li></ul>' + (diff.dagNote ? " ${esc(diff.dagNote)}" : ''))
+                '<ul><li>Which process feeds which, from the DAG of each run.</li><li><strong>Changes</strong>: both runs in one graph. Solid orange is only in Run B. Dashed blue is only in Run A.</li><li>The other tabs show the graph of each run.</li></ul>' + aboutNote(diff.dagNote))
         if( changed.isEmpty() ) {
             sb << '  <p class="mode-note">No process&rarr;process wiring differences were detected.</p>\n'
             sb << '</section>\n'
@@ -1919,7 +1924,7 @@ ${body}      </div>
     private void renderFooter(StringBuilder sb, DiffResult diff) {
         sb << '<footer class="foot">\n'
         final when = new java.text.SimpleDateFormat("d MMMM yyyy 'at' HH:mm z", Locale.ENGLISH).format(diff.generatedAt)
-        sb << "  Generated by <a href=\"https://github.com/mribeirodantas/nf-diff\" target=\"_blank\" rel=\"noopener noreferrer\"><strong>nf-diff</strong></a> on ${esc(when)}\n"
+        sb << "  Generated by <a href=\"https://github.com/mribeirodantas/nf-diff\" target=\"_blank\" rel=\"noopener noreferrer\"><strong>nf-diff</strong></a>${pluginVersion() ? " v${esc(pluginVersion())}" : ''} on ${esc(when)}\n"
         sb << '  <div class="foot-sub">Compares run history and cache produced by <a href="https://www.nextflow.io" target="_blank" rel="noopener noreferrer"><strong>Nextflow</strong></a>.</div>\n'
         sb << '</footer>\n'
     }
@@ -2000,6 +2005,16 @@ ${body}      </div>
     }
 
     /** HTML-escape text for safe embedding. */
+    /** Escape a note, then render its `code` and **bold** spans. */
+    private static String md(String s) {
+        return esc(s).replaceAll(/`([^`]+)`/, '<code>$1</code>').replaceAll(/\*\*([^*]+)\*\*/, '<strong>$1</strong>')
+    }
+
+    /** A note appended to an about panel, as its own paragraph. */
+    private static String aboutNote(String s) {
+        return s ? "<p>${md(s)}</p>".toString() : ''
+    }
+
     private static String esc(String s) {
         if( s == null )
             return ''
@@ -2026,6 +2041,19 @@ ${body}      </div>
 
     // Inline SVG in HTML needs no namespace declaration; dropping it keeps
     // the report free of any http(s) URL that is not a user-followed link.
+    /** The nf-diff version stamped in at build time, or null when unknown. */
+    static String pluginVersion() {
+        final text = resourceText('build.properties')
+        if( !text )
+            return null
+        final props = new Properties()
+        props.load(new StringReader(text))
+        final v = props.getProperty('version')
+        return v && !v.contains('$') ? v : null
+    }
+
+    private static final String HOMEPAGE = 'https://mribeirodantas.github.io/nf-diff/'
+
     private static String inlineLogo() {
         return resourceText('logo.svg')?.replace(' xmlns="http://www.w3.org/2000/svg"', '')
     }
@@ -2131,7 +2159,7 @@ mark.mb{background:var(--b2);color:var(--b-ink)}
   background:var(--panel);border:1px solid var(--line);color:var(--txt)}
 .menu-toggle:hover{border-color:var(--txt)}
 .menu-toggle{display:none}
-.nav-foot{margin-top:auto;padding:14px 12px 4px;border-top:1px solid var(--line)}
+.nav-foot{margin-top:auto;padding:14px 12px 6px;border-top:1px solid var(--line);display:flex;flex-direction:column;align-items:center;gap:6px}\n.nav-ver{font:500 11.5px var(--mono);color:var(--muted);text-decoration:none}\n.nav-ver:hover{color:var(--txt);text-decoration:underline}
 .theme-switch{display:inline-flex;align-items:center;gap:8px;background:none;border:0;padding:4px;cursor:pointer;color:var(--muted)}
 .ts-ico{display:inline-flex}
 .ts-ico svg{width:16px;height:16px;display:block}
@@ -2158,7 +2186,7 @@ html[data-theme="light"] .ts-sun,html[data-theme="dark"] .ts-moon{color:var(--tx
 .section{margin:0 0 168px;scroll-margin-top:calc(var(--top) + 12px)}
 .sec-head{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;margin:0 0 24px}
 .sec-head h2{font-size:52px;font-weight:800;line-height:1.05;letter-spacing:-.01em;margin:0;display:flex;align-items:center;gap:6px 22px;flex-wrap:wrap}
-.h-count{font:500 20px var(--mono);color:var(--muted);letter-spacing:0}
+.h-count{margin-top:15px;font:500 20px var(--mono);color:var(--muted);letter-spacing:0}
 .sec-tools{display:flex;align-items:center;gap:10px;margin-left:auto}
 .about-btn{cursor:pointer;font:500 13px var(--sans);color:var(--muted);background:none;border:1px solid var(--line);border-radius:6px;height:30px;padding:0 10px;display:inline-flex;align-items:center;gap:6px}
 .about-btn:hover,.about-btn[aria-expanded="true"]{color:var(--txt);border-color:var(--line2)}
@@ -2171,6 +2199,7 @@ html[data-theme="light"] .ts-sun,html[data-theme="dark"] .ts-moon{color:var(--tx
 .about-box a{color:var(--txt)}
 .about-box ul{margin:0;padding-left:18px}
 .about-box li{margin:2px 0}
+.about-box p{margin:8px 0 0}
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:6px;overflow:hidden;height:30px}
 .seg-btn{cursor:pointer;font:500 13px var(--sans);color:var(--muted);background:var(--panel);border:none;padding:0 10px}
 .seg-btn+.seg-btn{border-left:1px solid var(--line)}
@@ -2184,7 +2213,7 @@ html[data-diff="inline"] .seg-btn[data-layout="inline"],html[data-diff="split"] 
 .h-ico.warn{color:var(--warn)}
 .h-ico.ok{color:var(--ok)}
 .fact-note{margin-left:10px}
-.hero-logo{flex:none}
+.hero-logo{flex:none;color:inherit;text-decoration:none}
 .hero-mark .nfdl{display:block;height:52px;width:auto;color:var(--txt)}
 /* run cards */
 .runs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--panel);margin-bottom:18px}

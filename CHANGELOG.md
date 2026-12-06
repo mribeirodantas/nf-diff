@@ -47,10 +47,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   line numbers (a config key's position in the resolved config) and separate
   hunks with a "⋯" row, like a GitHub diff. Expandable rows use the same caret
   and Show / Hide button as folded groups, and the Unified / Split switch sits
-  beside the first diff of each expanded task, output or log.
+  beside the first diff of each expanded task, output or log. Task names in
+  Failures link to their task too.
 - **Shorter, plainer text.** The summary opens with just the verdict and an
   icon; the explanatory paragraphs are gone. Section headings are larger with
   more space between sections, and each "About" note is a short bullet list.
+  CLI flags, file names and paths in these notes are shown as inline code.
+- **Version in the report.** The sidebar footer and the page footer show the
+  nf-diff version that wrote the report, and the logo links to the homepage.
 - **Lists instead of panels.** Tasks, outputs and logs are tables whose rows
   expand to show details; nothing is expanded by default, identical items are
   in a collapsed group at the end (the "hide unchanged" checkbox is gone), and
