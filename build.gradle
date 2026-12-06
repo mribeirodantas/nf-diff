@@ -21,3 +21,11 @@ nextflowPlugin {
             'io.seqera.nf.diff.DiffObserverFactory',
     ]
 }
+
+// Stamp the plugin version into a resource so reports can show it.
+processResources {
+    inputs.property 'version', project.version
+    filesMatching('io/seqera/nf/diff/build.properties') {
+        expand(version: project.version)
+    }
+}

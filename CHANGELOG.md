@@ -7,6 +7,70 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **New look and logo.** The HTML report and the documentation site use the
+  new nf-diff design system: a light ("Unified") and dark ("Phosphor") theme
+  with flat, hairline surfaces, Mona Sans for text and Monaspace Argon for
+  data. The report loads these fonts from Google Fonts and jsDelivr — its only
+  network requests — and falls back to system fonts offline. The new wordmark
+  — the Nextflow icon beside "nf±diff" set in Mona Sans — heads the report, the docs site and
+  the README, and a matching favicon is embedded in the report. The header
+  toggles use icons instead of emoji, and the report no longer embeds a
+  background photo.
+- **Colour-blind-safe run colours throughout the report.** Run A is blue and
+  Run B orange everywhere — badges, bars, plots, "only in A/B" pills, DAG
+  edges and text-diff lines — and every run mention carries its lettered
+  badge, so the separate colour-blind palette toggle has been removed. Status
+  uses green ✓ / red ✕ only alongside the words "succeeded" / "failed", and a
+  run Nextflow marked as succeeded is shown as succeeded even when some of its
+  tasks failed under `errorStrategy 'ignore'`.
+- **Report reworked as one long page.** The sections are no longer paginated:
+  the report scrolls top to bottom with a full-height sticky sidebar that
+  highlights the section being read. The top bar centres both runs with the
+  verdict beside them and shows the Nextflow icon next to the wordmark (the
+  favicon is now the official Nextflow icon). The summary opens with a
+  take-home sentence and a short note on what the report is and how to read
+  it, then the run cards (tasks, processes, failed tasks and wall-clock time,
+  with up/down change pills), a tasks-by-process grid (capped, with identical
+  processes hidden behind a button) and a "what changed" table. Sidebar counts
+  are amber with a warning sign. Every "About" note sits behind a button beside
+  its heading and opens smoothly.
+- **Word-level diffs, unified or split.** Config, task scripts and
+  containers, outputs and logs share one diff view with a Unified / Split
+  switch (remembered between visits; unified on phones) and highlight the
+  changed words within each line. Unified lines wrap and stay right of the
+  gutter; split lines do not wrap, and each side scrolls sideways.
+- **Jump links and line numbers.** Each square in the summary's task grid
+  links to its task (opening it), each process name to its row in Processes,
+  and the performance plot's process and task labels do the same. Diffs show
+  line numbers (a config key's position in the resolved config) and separate
+  hunks with a "⋯" row, like a GitHub diff. Expandable rows use the same caret
+  and Show / Hide button as folded groups, and the Unified / Split switch sits
+  beside the first diff of each expanded task, output or log. Task names in
+  Failures link to their task too.
+- **Shorter, plainer text.** The summary opens with just the verdict and an
+  icon; the explanatory paragraphs are gone. Section headings are larger with
+  more space between sections, and each "About" note is a short bullet list.
+  CLI flags, file names and paths in these notes are shown as inline code.
+- **Version in the report.** The sidebar footer and the page footer show the
+  nf-diff version that wrote the report, and the logo links to the homepage.
+- **Lists instead of panels.** Tasks, outputs and logs are tables whose rows
+  expand to show details; nothing is expanded by default, identical items are
+  in a collapsed group at the end (the "hide unchanged" checkbox is gone), and
+  logs keep their natural order instead of putting failures first. Metadata,
+  config and process folds read "6 always differ" / "N identical" with a clear
+  Show / Hide control. Processes describe software changes in words ("new tool
+  version", "image rebuilt") and drop Wave image hashes. Performance pills name
+  the run ("B 2.4× slower"). In the wiring diagram, processes only in B sit
+  below the others so removed A edges stay visible.
+- **Mobile layout.** On narrow screens the section nav moves behind a menu
+  button in the top bar, tables turn into stacked row cards, and the
+  performance page shows its values table instead of the plot.
+- **Performance plot shows direction.** The diverging-bar chart is replaced by
+  one plot per metric: an arrow from the Run A value to the Run B value on a
+  shared log scale, grouped by process, with the label beside B giving the
+  values and the fold change in words ("2.4× slower", "9.5× faster").
 ### Fixed
 
 - **The GitHub Action no longer fails on pull requests from forks.** GitHub

@@ -1,4 +1,4 @@
-# nf-diff
+<h1><img src="assets/logo/nf-diff-logo-animated.svg" alt="nf-diff" height="72"></h1>
 
 [![Nextflow](https://img.shields.io/badge/nextflow-%E2%89%A525.04.0-brightgreen.svg)](https://www.nextflow.io/)
 [![CI](https://github.com/mribeirodantas/nf-diff/actions/workflows/ci.yml/badge.svg)](https://github.com/mribeirodantas/nf-diff/actions/workflows/ci.yml)
@@ -39,7 +39,7 @@ By default the report highlights **meaningful** changes and treats always-differ
 
 ## Output
 
-A single, standalone HTML document — inline CSS/JS/SVG, no network access, light/dark theme — that you can open in a browser or email to a colleague. It's paginated behind a vertical sidebar, and the performance page leads with a diverging-bar chart of the biggest movers. For CI and scripting, `--format=json` and `--format=md` emit the same comparison, and `--fail-on-change` turns any difference into a non-zero exit code.
+A single, standalone HTML document — inline CSS/JS/SVG, light/dark theme, works offline (only its fonts load from Google Fonts / jsDelivr) — that you can open in a browser or email to a colleague. It's one long page with a sticky section sidebar and word-level unified or split diffs, and the performance page leads with an A → B arrow plot of the biggest movers. Run A is always blue and Run B orange, a colour-blind-safe pair. For CI and scripting, `--format=json` and `--format=md` emit the same comparison, and `--fail-on-change` turns any difference into a non-zero exit code.
 
 ## Get Started
 

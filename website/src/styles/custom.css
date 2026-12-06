@@ -1,11 +1,53 @@
-/* nf-metro-inspired accent: a calm teal instead of Starlight's default purple */
+/* nf-diff design system: "Unified" (light) and "Phosphor" (dark).
+   Type: Mona Sans for text, a semi-condensed cut for headings, Monaspace Argon
+   for code. Run A / Run B are red / green;
+   indigo marks structure (links, accents). */
 :root {
-  --sl-color-accent-low: #17322e;
-  --sl-color-accent: #2fb787;
-  --sl-color-accent-high: #b4f4de;
+  --sl-font: 'Mona Sans Variable', 'Mona Sans', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --sl-font-mono: 'Monaspace Argon', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  --sl-color-accent-low: #161d2e;
+  --sl-color-accent: #93a8ff;
+  --sl-color-accent-high: #dfe5ff;
+  --sl-color-white: #ffffff;
+  --sl-color-gray-1: #dfe5ec;
+  --sl-color-gray-2: #c3cad4;
+  --sl-color-gray-3: #8b95a5;
+  --sl-color-gray-4: #5b6472;
+  --sl-color-gray-5: #252c36;
+  --sl-color-gray-6: #12161b;
+  --sl-color-black: #0b0e11;
+
+  --nfd-removed: #ff7a7f;
+  --nfd-added: #3fe0b5;
 }
 :root[data-theme='light'] {
-  --sl-color-accent-low: #d3f3e7;
-  --sl-color-accent: #1f9d73;
-  --sl-color-accent-high: #0f4a37;
+  --sl-color-accent-low: #eef1fd;
+  --sl-color-accent: #3346c8;
+  --sl-color-accent-high: #1e2a7a;
+  --sl-color-white: #0e1116;
+  --sl-color-gray-1: #1d222b;
+  --sl-color-gray-2: #353c48;
+  --sl-color-gray-3: #586070;
+  --sl-color-gray-4: #8a919e;
+  --sl-color-gray-5: #e1e4ea;
+  --sl-color-gray-6: #f6f7f9;
+  --sl-color-gray-7: #fafbfc;
+  --sl-color-black: #ffffff;
+
+  --nfd-removed: #b4232f;
+  --nfd-added: #08715a;
+}
+
+/* Headings: Mona Sans semi-condensed, heavy. */
+.sl-markdown-content :is(h1, h2, h3),
+h1#_top {
+  font-stretch: 87.5%;
+  font-weight: 800;
+  letter-spacing: -0.015em;
+}
+
+/* Hairlines instead of shadows. */
+.sl-markdown-content :is(table, pre, .expressive-code .frame) {
+  box-shadow: none;
 }

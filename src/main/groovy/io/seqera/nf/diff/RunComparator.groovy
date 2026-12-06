@@ -396,15 +396,15 @@ class RunComparator {
         if( !pd.availableA || !pd.availableB )
             result.publishedNote = pd.note
         else if( pd.sameDir )
-            result.publishedNote = ('Both --published-a and --published-b point at the same directory, so there ' +
+            result.publishedNote = ('Both `--published-a` and `--published-b` point at the same directory, so there ' +
                     'is nothing to compare.').toString()
         else {
             final capped = outputsMaxBytes > 0
                     ? " Same-size files larger than ${outputsMaxBytes} bytes are left content-unverified." : ''
             result.publishedNote = ("Published output files compared by size, then SHA-256 for same-size files, " +
-                    "from ${publishedDirA} (run A) and ${publishedDirB} (run B). Changed text files are additionally " +
+                    "from `${publishedDirA}` (run A) and `${publishedDirB}` (run B). Changed text files are additionally " +
                     "diffed line by line (first ${outputsMaxLines} lines per file; binary files show a size/hash " +
-                    "change only). Symlinks are followed, so this works whether publishDir used copy or symlink " +
+                    "change only). Symlinks are followed, so this works whether `publishDir` used copy or symlink " +
                     "mode.${capped}${ignoredNote(pd.ignoredFiles.size())}${toleranceNote(pd.files)}").toString()
         }
     }
@@ -481,15 +481,15 @@ class RunComparator {
                 graphB.source == DagComparator.Source.LINEAGE
         if( bothLineage )
             return 'Process wiring read from the Nextflow data-lineage store (each task\'s recorded input ' +
-                    'provenance), so it is authoritative and needs no work directories. Informational only — ' +
-                    'it never affects the "identical" verdict or --fail-on-change.'
+                    'provenance), so it is authoritative and needs no work directories. For information only. ' +
+                    'It never affects the **identical** verdict or `--fail-on-change`.'
 
         final anyLineage = graphA.source == DagComparator.Source.LINEAGE ||
                 graphB.source == DagComparator.Source.LINEAGE
         final anyWorkdir = graphA.anyWorkdir || graphB.anyWorkdir
         if( !anyLineage && !anyWorkdir )
             return 'No lineage store and no local work directories were available, so process wiring could not ' +
-                    'be reconstructed. DAG diffing reads the .lineage/ store when present, otherwise it needs the ' +
+                    'be reconstructed. DAG diffing reads the `.lineage/` store when present, otherwise it needs the ' +
                     'tasks\' work directories to still exist on this machine.'
 
         final missing = graphA.missingWorkdirs + graphB.missingWorkdirs
@@ -497,13 +497,13 @@ class RunComparator {
         if( anyLineage )
             // One side is authoritative (lineage), the other inferred from symlinks.
             base = 'One run\'s wiring was read from the data-lineage store (authoritative); the other was ' +
-                    'inferred from work-dir input symlinks (best-effort). Informational only — it never affects ' +
-                    'the "identical" verdict or --fail-on-change.'
+                    'inferred from work-dir input symlinks (best-effort). For information only. It never affects ' +
+                    'the **identical** verdict or `--fail-on-change`.'
         else
             base = 'Process wiring inferred from each task\'s staged input symlinks (a link into another task\'s ' +
-                    'work directory is a producer→consumer edge). This is a best-effort reconstruction — enable ' +
-                    'lineage (lineage.enabled) for an authoritative graph. Informational only — it never affects ' +
-                    'the "identical" verdict or --fail-on-change.'
+                    'work directory is a producer→consumer edge). This is a best-effort reconstruction. Set ' +
+                    '`lineage.enabled=true` for an authoritative graph. For information only. It never affects ' +
+                    'the **identical** verdict or `--fail-on-change`.'
         if( missing > 0 )
             return (base + " ${missing} task(s) had a missing work directory; recovered wiring may be incomplete.").toString()
         return base
@@ -579,7 +579,7 @@ class RunComparator {
         if( numericTolerance <= 0 )
             return ''
         final count = files.count { DiffResult.OutputFileDiff f -> f.withinTolerance } as int
-        return (" Numbers in text files were compared with --numeric-tolerance=${numericTolerance}; " +
+        return (" Numbers in text files were compared with `--numeric-tolerance=${numericTolerance}`; " +
                 "${count} file(s) differed only within it and count as unchanged.").toString()
     }
 
@@ -587,7 +587,7 @@ class RunComparator {
     private String ignoredNote(int count) {
         if( outputsIgnore.isEmpty() )
             return ''
-        return " ${count} file(s) matching --outputs-ignore (${outputsIgnore.describe()}) were skipped and never count as a change.".toString()
+        return " ${count} file(s) matching `--outputs-ignore` (${outputsIgnore.describe()}) were skipped and never count as a change.".toString()
     }
 
     /**
@@ -616,9 +616,9 @@ class RunComparator {
             result.logsNote = ('No work directories were available locally, so task logs could not be compared. ' +
                     'Log diffing needs the tasks\' work directories to still exist on this machine.').toString()
         else
-            result.logsNote = ("Task stdout/stderr (.command.out/.err/.log) compared line by line, tailed to the last " +
-                    "${logsMaxLines} lines per file. Logs are informational only — they never affect the " +
-                    "\"identical\" verdict or --fail-on-change." +
+            result.logsNote = ("Task stdout and stderr (`.command.out`, `.command.err`, `.command.log`) compared line by line, tailed to the last " +
+                    "${logsMaxLines} lines per file. Logs are for information only. They never affect the " +
+                    "**identical** verdict or `--fail-on-change`." +
                     (unavailable > 0 ? " ${unavailable} task(s) had a missing work directory and were skipped." : '')).toString()
     }
 
@@ -774,8 +774,8 @@ class RunComparator {
         catch( Exception e ) {
             log.warn "nf-diff: could not resolve configuration: ${e.message}"
             result.configNote = crossProject
-                    ? "Configuration could not be resolved from ${baseDirA} (run A) / ${baseDirB} (run B): ${e.message}".toString()
-                    : "Configuration could not be resolved from ${baseDirA}: ${e.message}".toString()
+                    ? "Configuration could not be resolved from `${baseDirA}` (run A) / `${baseDirB}` (run B): ${e.message}".toString()
+                    : "Configuration could not be resolved from `${baseDirA}`: ${e.message}".toString()
             return
         }
 
@@ -786,16 +786,16 @@ class RunComparator {
 
         if( keys.isEmpty() )
             result.configNote = crossProject
-                    ? "No Nextflow configuration was resolved from ${baseDirA} (run A) or ${baseDirB} (run B).".toString()
-                    : "No Nextflow configuration was resolved from ${baseDirA} for either run.".toString()
+                    ? "No Nextflow configuration was resolved from `${baseDirA}` (run A) or `${baseDirB}` (run B).".toString()
+                    : "No Nextflow configuration was resolved from `${baseDirA}` for either run.".toString()
         else
             result.configNote = crossProject
                     ? ('Resolved from the current on-disk config files under ' +
-                       "${baseDirA} (run A) and ${baseDirB} (run B), applying each run's " +
-                       '-profile/-c/-C options, --params and -params-file (plus the pipeline\'s own config for remote pipelines) — not a snapshot of the config at launch time.').toString()
+                       "`${baseDirA}` (run A) and `${baseDirB}` (run B), applying each run's " +
+                       '`-profile`, `-c` and `-C` options, `--params` and `-params-file` (plus the pipeline\'s own config for remote pipelines). This is not a snapshot of the config at launch time.').toString()
                     : ('Resolved from the current on-disk config files under ' +
-                       "${baseDirA}, applying each run's -profile/-c/-C options, --params and " +
-                       '-params-file (plus the pipeline\'s own config for remote pipelines) — not a snapshot of the config at launch time.').toString()
+                       "`${baseDirA}`, applying each run's `-profile`, `-c` and `-C` options, `--params` and " +
+                       '`-params-file` (plus the pipeline\'s own config for remote pipelines). This is not a snapshot of the config at launch time.').toString()
 
         final revNotes = [['A', a.command, baseDirA], ['B', b.command, baseDirB]].findResults { List it ->
             final n = ConfigLoader.revisionNote((String) it[1], (Path) (it[2] ?: java.nio.file.Paths.get('.')))

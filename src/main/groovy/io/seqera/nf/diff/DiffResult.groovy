@@ -409,7 +409,7 @@ class DiffResult {
                         : "run B was launched at a different git revision (${shortSha(revisionB)})".toString()
                 parts << ("The resolved configuration was rebuilt from the working tree at " +
                         "${shortSha(currentRevision)}, but ${which}. Any config difference driven " +
-                        "by code changes between those revisions is NOT visible here — both sides were resolved " +
+                        "by code changes between those revisions is NOT visible here. Both sides were resolved " +
                         "against the current checkout.").toString()
             }
             if( workingTreeDirty )
