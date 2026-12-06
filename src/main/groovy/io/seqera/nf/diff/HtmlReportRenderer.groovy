@@ -119,11 +119,9 @@ class HtmlReportRenderer {
         return "<th class=\"run-th\">${tag(side)} <span class=\"rn\">${esc(name)}</span></th>"
     }
 
-    /** The nf-diff wordmark preceded by the Nextflow icon. */
+    /** The nf-diff logo: the Nextflow icon and the wordmark, one SVG. */
     private static String brandMark(String cls) {
-        final icon = resourceText('icon.svg')?.replace(' xmlns="http://www.w3.org/2000/svg"', '')
-                ?.replaceFirst('<svg ', '<svg class="nf-icon" aria-hidden="true" ')
-        return "<span class=\"${cls}\">${icon ?: ''}${inlineLogo() ?: '<span>nf-diff</span>'}</span>"
+        return "<span class=\"${cls}\">${inlineLogo() ?: '<span>nf-diff</span>'}</span>"
     }
 
     /** "8 changed, 3 new in B, 1 removed in B", leaving out zero counts. */
@@ -2018,9 +2016,10 @@ ${body}      </div>
         return CSS
     }
 
-    // The nf-diff wordmark (single-colour SVG, outlined paths so it needs no web
-    // font) and the Nextflow icon are bundled resources, inlined so the report
-    // stays a single self-contained file. Returns null if the resource is missing.
+    // The logo (Nextflow icon plus the wordmark outlined from Mona Sans 600, so it
+    // needs no web font) and the Nextflow icon (favicon) are bundled resources,
+    // inlined so the report stays a single self-contained file. Returns null if
+    // the resource is missing.
     private static String resourceText(String name) {
         return HtmlReportRenderer.getResourceAsStream(name)?.getText('UTF-8')?.trim()
     }
@@ -2120,8 +2119,7 @@ mark.mb{background:var(--b2);color:var(--b-ink)}
   background:var(--bg);border-bottom:1px solid var(--line)}
 .brand{display:flex;align-items:center;text-decoration:none;justify-self:start}
 .brand-mark,.hero-mark{display:inline-flex;align-items:center;gap:10px}
-.brand-mark .nf-icon{width:22px;height:22px;flex:none}
-.brand-mark .nfdl{display:block;height:22px;width:auto;color:var(--txt)}
+.brand-mark .nfdl{display:block;height:26px;width:auto;color:var(--txt)}
 .runkey{display:flex;align-items:center;gap:6px;font-size:13.5px;min-width:0;justify-self:center}
 .runkey .rk-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:22ch}
 .runkey .arrow{color:var(--muted);margin:0 2px}
@@ -2187,8 +2185,7 @@ html[data-diff="inline"] .seg-btn[data-layout="inline"],html[data-diff="split"] 
 .h-ico.ok{color:var(--ok)}
 .fact-note{margin-left:10px}
 .hero-logo{flex:none}
-.hero-mark .nf-icon{width:40px;height:40px;flex:none}
-.hero-mark .nfdl{display:block;height:40px;width:auto;color:var(--txt)}
+.hero-mark .nfdl{display:block;height:52px;width:auto;color:var(--txt)}
 /* run cards */
 .runs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--panel);margin-bottom:18px}
 .run-chip{padding:14px 20px 16px;min-width:0}
@@ -2441,7 +2438,7 @@ html:not([data-theme="light"]) .rp-tri{fill:var(--bg)}
   .sidenav a{padding:10px 12px}
   .wrap{padding:16px}
   .hero{flex-direction:column-reverse;gap:10px}
-  .hero-mark .nf-icon,.hero-mark .nfdl{height:30px;width:auto}
+  .hero-mark .nfdl{height:34px;width:auto}
   .takehome{font-size:34px;gap:10px}
   .runs{grid-template-columns:minmax(0,1fr)}
   .run-chip.run-b{border-left:none;border-top:4px solid var(--b)}
