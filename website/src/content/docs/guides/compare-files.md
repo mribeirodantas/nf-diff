@@ -154,6 +154,8 @@ nextflow plugin nf-diff:diff --last --diff-outputs --numeric-tolerance=1e-6
 
 `--outputs-max-bytes` and `--outputs-max-lines` apply to `--diff-outputs` and to the published-results comparison.
 
+Raising the line limits is safe: the line diff needs memory and time in proportion to the number of changed lines, not to the file length. If more than 2,000 lines differ in one file, the report shows the changed block whole, and marks the file **block diff**: every changed line of run A removed, then every changed line of run B added.
+
 ## When the work directories are gone
 
 Most layers read only `.nextflow/history` and `.nextflow/cache/`. They do not need `work/`.
