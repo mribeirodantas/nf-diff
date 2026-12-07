@@ -1,0 +1,26 @@
+---
+title: Gallery
+description: See a real nf-diff HTML report rendered in the browser.
+---
+
+import { LinkCard } from '@astrojs/starlight/components';
+
+See a real `nf-diff` HTML report in your browser.
+
+- The example comes from the [`examples/rich-report`](https://github.com/mribeirodantas/nf-diff/tree/main/examples/rich-report) demo pipeline.
+- Click through the pages and try the theme toggle.
+- The sidebar pages depend on the layers that were turned on. Examples are Metadata, Parameters, Configuration, Processes, Tasks, Failures and Performance.
+
+<LinkCard
+  title="Open the sample report"
+  description="The full HTML report, in a new tab."
+  href="../examples/rich-report.html"
+  target="_blank"
+  rel="noopener"
+/>
+
+## Related pages
+
+- [Report formats](../reference/output/): what the report contains.
+- [CLI options](../reference/cli/): the options behind this report.
+- [Comparison layers](../concepts/layers/): what each sidebar page detects.

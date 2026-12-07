@@ -3,20 +3,30 @@ title: nf-diff
 description: A Nextflow plugin that diffs two pipeline runs and renders a self-contained HTML report of everything that changed.
 template: splash
 hero:
-  tagline: "My pipeline behaved differently this time — what actually changed?"
+  tagline: Compare two Nextflow runs and see exactly what changed.
   actions:
     - text: Get started
-      link: usage/
+      link: getting-started/quickstart/
       icon: right-arrow
       variant: primary
+    - text: View example report
+      link: examples/rich-report.html
+      variant: secondary
+      attrs:
+        target: _blank
+        rel: noopener
     - text: View on GitHub
       link: https://github.com/mribeirodantas/nf-diff
       icon: external
+      variant: secondary
 ---
 
 import { Card, CardGrid } from '@astrojs/starlight/components';
 
-`nf-diff` is a [Nextflow plugin](https://www.nextflow.io/docs/latest/plugins.html) that adds a `diff` CLI verb. Point it at two runs from your local run history — or just say `--last` — and it reconstructs both entirely from Nextflow's own history and cache (no re-execution) and renders a self-contained HTML report of everything that changed between them.
+`nf-diff` is a [Nextflow plugin](https://www.nextflow.io/docs/latest/plugins.html) that adds a `diff` command. It compares two runs from your local run history and writes a self-contained HTML report of everything that changed.
+
+- It does not run your pipeline again. It reads Nextflow's own history and cache.
+- Give it two run names, or use `--last` for the two latest runs.
 
 ```bash
 nextflow plugin nf-diff:diff --last
@@ -51,13 +61,23 @@ nextflow plugin nf-diff:diff --last
   </Card>
 </CardGrid>
 
-By default the report highlights **meaningful** changes and treats always-differing fields (run name, session id, launch time, cache hash, wall time, resource usage) as context. Use `--verbose` to flag everything. See [Comparison layers](layers/) for what each layer detects.
+By default, the report flags only **meaningful** changes. Fields that always differ between runs are shown as context: run name, session id, launch time, cache hash, wall time and resource usage. Use `--verbose` to flag everything. See [Meaningful changes](concepts/meaningful-changes/) and [Comparison layers](concepts/layers/).
 
 ## Output
 
-A single, standalone HTML document — inline CSS/JS/SVG, light/dark theme, works offline (only its fonts load from Google Fonts / jsDelivr) — that you can open in a browser or email to a colleague. It's paginated behind a vertical sidebar, and the performance page leads with a diverging-bar chart of the biggest movers. For CI and scripting, `--format=json` and `--format=md` emit the same comparison, and `--fail-on-change` turns any difference into a non-zero exit code.
+The HTML report is one standalone file. Open it in a browser, or send it to a colleague.
 
-See it in action in the [Gallery](gallery/).
+- Inline CSS, JavaScript and SVG, with a light and dark theme.
+- Works offline. Only the fonts load from Google Fonts and jsDelivr.
+- A sidebar moves between the report sections.
+- The performance section starts with a chart of the biggest changes.
+
+For CI and scripts:
+
+- `--format=json` and `--format=md` write the same comparison in other formats.
+- `--fail-on-change` makes any difference return a non-zero exit code.
+
+See a full report in the [Gallery](gallery/).
 
 ## Quick start
 
@@ -75,4 +95,4 @@ nextflow plugin nf-diff:diff --last --format=md --output=diff.md
 nextflow plugin nf-diff:diff --last --fail-on-change
 ```
 
-Continue with the full [Usage](usage/) reference for installation and every option.
+Next, read the [Quickstart](getting-started/quickstart/), or see every option in the [CLI reference](reference/cli/).

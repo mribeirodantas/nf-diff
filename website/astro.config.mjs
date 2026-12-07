@@ -17,19 +17,46 @@ export default defineConfig({
         { icon: 'github', label: 'GitHub', href: 'https://github.com/mribeirodantas/nf-diff' },
       ],
       editLink: {
-        baseUrl: 'https://github.com/mribeirodantas/nf-diff/edit/main/docs/',
+        baseUrl: 'https://github.com/mribeirodantas/nf-diff/edit/main/website/src/content/docs/',
       },
+      routeMiddleware: './src/routeData.ts',
       components: {
         SiteTitle: './src/components/SiteTitle.astro',
         Banner: './src/components/Banner.astro',
       },
       sidebar: [
         { label: 'Home', link: '/' },
-        { label: 'Usage', slug: 'usage' },
-        { label: 'Comparison layers', slug: 'layers' },
-        { label: 'How it works', slug: 'how-it-works' },
+        {
+          label: 'Getting started',
+          items: ['getting-started/installation', 'getting-started/quickstart'],
+        },
         { label: 'Gallery', slug: 'gallery' },
-        { label: 'Development', slug: 'development' },
+        {
+          label: 'Guides',
+          items: ['guides/choose-runs', 'guides/compare-files', 'guides/run-archive'],
+        },
+        {
+          label: 'Continuous integration',
+          items: [
+            { label: 'Overview', slug: 'ci/overview' },
+            'ci/cache-backed-baseline',
+            'ci/dual-run',
+            'ci/failure-logs',
+          ],
+        },
+        {
+          label: 'Reference',
+          items: ['reference/cli', 'reference/output', 'reference/github-action'],
+        },
+        {
+          label: 'Concepts',
+          items: ['concepts/layers', 'concepts/meaningful-changes', 'concepts/how-it-works'],
+        },
+        {
+          label: 'Development',
+          collapsed: true,
+          items: ['development/build', 'development/release'],
+        },
       ],
       customCss: [
         '@fontsource-variable/mona-sans/wdth.css',
