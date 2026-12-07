@@ -69,6 +69,30 @@ class DiffCommand {
     Path lineageDirA = null
     /** Lineage store for run B only; falls back to {@link #lineageDir}. */
     Path lineageDirB = null
+    /**
+     * Nextflow cache folder ({@code --cache-dir}), holding {@code history} and
+     * {@code cache/}. Null = {@code NXF_CACHE_DIR}, else {@code <dir>/.nextflow}.
+     */
+    Path cacheDir = null
+    /** Cache folder for run A only; falls back to {@link #cacheDir}. */
+    Path cacheDirA = null
+    /** Cache folder for run B only; falls back to {@link #cacheDir}. */
+    Path cacheDirB = null
+    /** Config file used in place of each run's {@code nextflow.config} ({@code --config}). */
+    Path configFile = null
+    /** Replacement config for run A only; falls back to {@link #configFile}. */
+    Path configFileA = null
+    /** Replacement config for run B only; falls back to {@link #configFile}. */
+    Path configFileB = null
+    /**
+     * Nextflow log file to read each run's version from ({@code --log}). Null =
+     * the run's {@code -log}, else {@code NXF_LOG_FILE}, else {@code <dir>/.nextflow.log}.
+     */
+    Path logFile = null
+    /** Log file for run A only; falls back to {@link #logFile}. */
+    Path logFileA = null
+    /** Log file for run B only; falls back to {@link #logFile}. */
+    Path logFileB = null
     /** Include fields that always differ between runs (run name, work dir, timing, resources). */
     boolean verbose = false
     /** Report format: {@code html} (default), {@code json} or {@code md}. */
@@ -196,11 +220,17 @@ class DiffCommand {
         final dirB = baseDirB ?: baseDir
         final crossProject = dirA.toAbsolutePath().normalize() != dirB.toAbsolutePath().normalize()
 
+        final cacheA = cacheDirA ?: cacheDir
+        final cacheB = cacheDirB ?: cacheDir
+
         if( last ) {
             if( crossProject )
                 throw new UsageException('--last compares two runs from a single history, so it cannot be ' +
                         'combined with differing --dir-a/--dir-b; pass explicit run identifiers instead')
-            final names = new RunLoader(dirA).lastPair(lastBack, lastBackB)
+            if( cacheA?.toAbsolutePath()?.normalize() != cacheB?.toAbsolutePath()?.normalize() )
+                throw new UsageException('--last compares two runs from a single history, so it cannot be ' +
+                        'combined with differing --cache-dir-a/--cache-dir-b; pass explicit run identifiers instead')
+            final names = new RunLoader(dirA).withCacheDir(cacheA).lastPair(lastBack, lastBackB)
             runA = names[0]
             runB = names[1]
             // Spell out the offsets so the selection is unmistakable: run A is
@@ -217,8 +247,12 @@ class DiffCommand {
         // Resolve the archive location once (flag > NXF_DIFF_ARCHIVE_DIR > default)
         // so the reader consults the same store the observer writes to.
         final resolvedArchive = ArchiveStore.resolveDir(archiveDir?.toString())
-        final snapA = new RunLoader(dirA).withArchiveDir(resolvedArchive).withLineageDir(lineageDirA ?: lineageDir).load(runA)
-        final snapB = new RunLoader(dirB).withArchiveDir(resolvedArchive).withLineageDir(lineageDirB ?: lineageDir).load(runB)
+        final snapA = new RunLoader(dirA).withArchiveDir(resolvedArchive).withCacheDir(cacheA)
+                .withConfigFile(configFileA ?: configFile).withLogFile(logFileA ?: logFile)
+                .withLineageDir(lineageDirA ?: lineageDir).load(runA)
+        final snapB = new RunLoader(dirB).withArchiveDir(resolvedArchive).withCacheDir(cacheB)
+                .withConfigFile(configFileB ?: configFile).withLogFile(logFileB ?: logFile)
+                .withLineageDir(lineageDirB ?: lineageDir).load(runB)
 
         final filter = ProcessFilter.of(onlyGlobs, excludeGlobs)
         // Set each knob by name (property assignment compiles cleanly under
@@ -230,6 +264,8 @@ class DiffCommand {
         opts.baseDir = baseDir
         opts.baseDirA = dirA
         opts.baseDirB = dirB
+        opts.configFileA = configFileA ?: configFile
+        opts.configFileB = configFileB ?: configFile
         opts.perfThreshold = perfThreshold
         opts.diffOutputs = diffOutputs
         opts.outputsMaxBytes = outputsMaxBytes
@@ -456,6 +492,33 @@ ${reportLine}"""
                 case '--lineage-dir-b':
                     lineageDirB = Paths.get(cur.requireValue())
                     break
+                case '--cache-dir':
+                    cacheDir = Paths.get(cur.requireValue())
+                    break
+                case '--cache-dir-a':
+                    cacheDirA = Paths.get(cur.requireValue())
+                    break
+                case '--cache-dir-b':
+                    cacheDirB = Paths.get(cur.requireValue())
+                    break
+                case '--config':
+                    configFile = Paths.get(cur.requireValue())
+                    break
+                case '--config-a':
+                    configFileA = Paths.get(cur.requireValue())
+                    break
+                case '--config-b':
+                    configFileB = Paths.get(cur.requireValue())
+                    break
+                case '--log':
+                    logFile = Paths.get(cur.requireValue())
+                    break
+                case '--log-a':
+                    logFileA = Paths.get(cur.requireValue())
+                    break
+                case '--log-b':
+                    logFileB = Paths.get(cur.requireValue())
+                    break
                 case '-v':
                 case '--verbose':
                 case '--all':
@@ -501,6 +564,17 @@ ${reportLine}"""
             final dir = (Path) it[1]
             if( dir != null && !java.nio.file.Files.isDirectory(dir) )
                 throw new UsageException("${it[0]}: lineage store '${dir.toAbsolutePath().normalize()}' is not a directory")
+        }
+        [['--cache-dir', cacheDir], ['--cache-dir-a', cacheDirA], ['--cache-dir-b', cacheDirB]].each { List it ->
+            final dir = (Path) it[1]
+            if( dir != null && !java.nio.file.Files.isDirectory(dir) )
+                throw new UsageException("${it[0]}: Nextflow cache folder '${dir.toAbsolutePath().normalize()}' is not a directory")
+        }
+        [['--config', configFile], ['--config-a', configFileA], ['--config-b', configFileB],
+         ['--log', logFile], ['--log-a', logFileA], ['--log-b', logFileB]].each { List it ->
+            final file = (Path) it[1]
+            if( file != null && !(java.nio.file.Files.isRegularFile(file) && java.nio.file.Files.isReadable(file)) )
+                throw new UsageException("${it[0]}: '${file.toAbsolutePath().normalize()}' is not a readable file")
         }
 
         format = format.toLowerCase()
@@ -826,6 +900,32 @@ Options:
                        they were archived (see diff.archive.enabled). Defaults to
                        $NXF_HOME/nf-diff/archive (or $NXF_DIFF_ARCHIVE_DIR),
                        matching where the archiver writes.
+  --cache-dir=<dir>    Nextflow cache folder holding the run history and task
+                       cache (normally .nextflow/ in the project directory).
+                       Defaults to $NXF_CACHE_DIR, else <dir>/.nextflow. Use it
+                       when the folder was moved or copied elsewhere.
+  --cache-dir-a=<dir>
+  --cache-dir-b=<dir>
+                       Cache folder for run A or run B only. Each falls back
+                       to --cache-dir. Differing values cannot be combined
+                       with --last.
+  --config=<file>      Config file to use in place of the project directory's
+                       nextflow.config when resolving each run's
+                       configuration. The home config, the pipeline's own
+                       config and the run's -c files and -profile still apply.
+                       Ignored for a run launched with -C.
+  --config-a=<file>
+  --config-b=<file>
+                       Replacement config for run A or run B only. Each falls
+                       back to --config.
+  --log=<file>         Nextflow log file to read the Nextflow version from,
+                       when a run has no lineage store. Its rotated copies
+                       (<file>.1, .2, ...) are read too. Defaults to the
+                       run's -log, else $NXF_LOG_FILE, else <dir>/.nextflow.log.
+  --log-a=<file>
+  --log-b=<file>
+                       Log file for run A or run B only. Each falls back to
+                       --log.
   --lineage-dir=<dir>  Nextflow lineage store (lineage.enabled) to read for
                        both runs. Overrides the run's lineage.store.location,
                        which is otherwise read from its config, falling back

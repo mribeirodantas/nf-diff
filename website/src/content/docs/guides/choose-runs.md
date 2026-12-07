@@ -67,6 +67,29 @@ nextflow plugin nf-diff:diff runA runB \
 - If you do not give `--dir-a` or `--dir-b`, that run uses `--dir`.
 - You cannot use these options with `--last`, because `--last` needs a single history.
 
+## When the Nextflow files moved
+
+`nf-diff` finds three things from the project directory. Each one can be somewhere else.
+
+| File | Used for | Default | Override |
+| --- | --- | --- | --- |
+| `.nextflow/` | The run history and task cache | `$NXF_CACHE_DIR`, else `<dir>/.nextflow` | `--cache-dir` |
+| `nextflow.config` | The Configuration layer | `<dir>/nextflow.config` | `--config` |
+| `.nextflow.log` | The Nextflow version, when there is no lineage store | The run's `-log`, else `$NXF_LOG_FILE`, else `<dir>/.nextflow.log` | `--log` |
+
+```bash
+nextflow plugin nf-diff:diff run_one run_two \
+  --cache-dir=/backup/project/.nextflow \
+  --config=/backup/project/nextflow.config \
+  --log=/backup/project/.nextflow.log
+```
+
+- `--config` replaces `nextflow.config` only. The home config, the pipeline's own config for a remote pipeline, and the run's `-c` files and `-profile` still apply. A run launched with `-C` never read `nextflow.config`, so `--config` is ignored for it.
+- `--log` also reads the rotated copies next to the file (`<file>.1`, `<file>.2`, and so on).
+- Each option has `-a` and `-b` forms for one run, like `--dir-a` and `--dir-b`.
+- The path must exist, or `nf-diff` stops with an error.
+- If a `-c` file from the run's launch command no longer exists, the Configuration layer leaves it out and names it in its note.
+
 ## Runs that are no longer on disk
 
 If a run is not in the local history, `nf-diff` looks for it in the central run archive. The pipeline must save the run to the archive when it finishes. See [Central run archive](../run-archive/).

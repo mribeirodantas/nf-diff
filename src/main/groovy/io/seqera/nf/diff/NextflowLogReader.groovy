@@ -19,6 +19,7 @@ package io.seqera.nf.diff
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.nio.file.Path
+import java.nio.file.Paths
 import java.util.regex.Matcher
 import java.util.regex.Pattern
 
@@ -44,6 +45,11 @@ import groovy.util.logging.Slf4j
  * A log matches a run only when both its session UUID and run name agree, so
  * {@code -resume} runs (same session, new run name) stay distinct.
  *
+ * <p>The log may live elsewhere: Nextflow writes it where {@code -log <file>}
+ * or {@code NXF_LOG_FILE} points, rotating it the same way, so the reader can
+ * be given any log file (see {@link #forLogFile}) and reads its rotated
+ * siblings ({@code <file>.1}, {@code <file>.2}, ...) next to it.
+ *
  * <p>Best-effort: Nextflow keeps only the ten most recent logs, and any missing,
  * unreadable or unrecognised file is skipped, yielding {@code null}.
  */
@@ -57,7 +63,6 @@ class NextflowLogReader {
     /** Header fields all appear early; stop scanning a log after this many lines. */
     static final int MAX_HEADER_LINES = 500
 
-    private static final Pattern LOG_FILE = ~/^\.nextflow\.log(\.\d+)?$/
     private static final Pattern SESSION = ~/\bSession UUID: ([0-9a-fA-F-]{36})/
     private static final Pattern RUN_NAME = ~/\bRun name: (\S+)/
     private static final Pattern VERSION_BUILD = ~/^\s+Version: (\S+) build (\S+)/
@@ -70,10 +75,50 @@ class NextflowLogReader {
         String build
     }
 
-    private final Path launchDir
+    /** Directory holding the log and its rotated copies. */
+    private final Path logDir
 
+    /** File name of the current log; rotated copies add {@code .1}, {@code .2}, ... */
+    private final String logName
+
+    /** Read {@code <launchDir>/.nextflow.log} and its rotated copies. */
     NextflowLogReader(Path launchDir) {
-        this.launchDir = launchDir
+        this(launchDir, LOG_NAME)
+    }
+
+    private NextflowLogReader(Path logDir, String logName) {
+        this.logDir = logDir
+        this.logName = logName
+    }
+
+    /** Read {@code logFile} and its rotated copies next to it. */
+    static NextflowLogReader forLogFile(Path logFile) {
+        final abs = logFile.toAbsolutePath().normalize()
+        return new NextflowLogReader(abs.getParent(), abs.getFileName().toString())
+    }
+
+    /** The current log file this reader starts from. */
+    Path logFile() {
+        return logDir != null ? logDir.resolve(logName) : null
+    }
+
+    /**
+     * The log file Nextflow wrote for a run launched from {@code launchDir}:
+     * {@code explicit} when given, else the {@code -log <file>} recorded in the
+     * launch command, else {@code NXF_LOG_FILE}, else
+     * {@code <launchDir>/.nextflow.log}. Relative paths resolve against
+     * {@code launchDir}.
+     */
+    static Path logFileFor(String command, Path launchDir, Path explicit = null, Map<String,String> env = System.getenv()) {
+        if( explicit != null )
+            return explicit.toAbsolutePath().normalize()
+        final fromCommand = CommandParams.parse(command).get('-log')
+        final value = fromCommand && fromCommand != 'true' ? fromCommand : env?.get('NXF_LOG_FILE')
+        if( value ) {
+            final p = Paths.get(value)
+            return (p.isAbsolute() || launchDir == null ? p : launchDir.resolve(p)).toAbsolutePath().normalize()
+        }
+        return launchDir?.resolve(LOG_NAME)
     }
 
     /**
@@ -82,7 +127,7 @@ class NextflowLogReader {
      * matches it. A {@code null} {@code runName} matches on session id alone.
      */
     VersionInfo versionFor(UUID sessionId, String runName) {
-        if( launchDir == null || sessionId == null )
+        if( logDir == null || sessionId == null )
             return null
         final sid = sessionId.toString()
         for( Path logFile : logFiles() ) {
@@ -98,30 +143,31 @@ class NextflowLogReader {
         return null
     }
 
-    /** {@code .nextflow.log} first, then {@code .nextflow.log.1}, {@code .2}, ... */
+    /** The current log first, then {@code <log>.1}, {@code <log>.2}, ... */
     private List<Path> logFiles() {
-        if( !Files.isDirectory(launchDir) )
+        if( !Files.isDirectory(logDir) )
             return Collections.<Path>emptyList()
+        final pattern = Pattern.compile('^' + Pattern.quote(logName) + '(\\.\\d+)?$')
         final List<Path> found = []
         try {
-            Files.newDirectoryStream(launchDir).withCloseable { stream ->
+            Files.newDirectoryStream(logDir).withCloseable { stream ->
                 for( Path p : stream ) {
-                    if( LOG_FILE.matcher(p.fileName.toString()).matches() && Files.isRegularFile(p) )
+                    if( pattern.matcher(p.fileName.toString()).matches() && Files.isRegularFile(p) )
                         found << p
                 }
             }
         }
         catch( IOException e ) {
-            log.debug "nf-diff: cannot list ${launchDir} for Nextflow logs: ${e.message}"
+            log.debug "nf-diff: cannot list ${logDir} for Nextflow logs: ${e.message}"
             return Collections.<Path>emptyList()
         }
         found.sort { Path p -> rotationIndex(p) }
         return found
     }
 
-    private static int rotationIndex(Path p) {
+    private int rotationIndex(Path p) {
         final name = p.fileName.toString()
-        return name == LOG_NAME ? 0 : Integer.parseInt(name.substring(LOG_NAME.length() + 1))
+        return name == logName ? 0 : Integer.parseInt(name.substring(logName.length() + 1))
     }
 
     private static class Header {

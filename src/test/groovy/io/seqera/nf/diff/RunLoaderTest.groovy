@@ -167,6 +167,34 @@ class RunLoaderTest extends Specification {
         !e.message.contains('longer session id')
     }
 
+    def 'defaultCacheDir honours NXF_CACHE_DIR, relative to the launch dir'() {
+        expect:
+        RunLoader.defaultCacheDir(tmp, [:]) == tmp.resolve('.nextflow')
+        RunLoader.defaultCacheDir(tmp, [NXF_CACHE_DIR: 'cache/nf']) == tmp.resolve('cache/nf')
+        RunLoader.defaultCacheDir(tmp, [NXF_CACHE_DIR: '/scratch/nf']) == java.nio.file.Paths.get('/scratch/nf')
+    }
+
+    def 'withCacheDir reads the history from a moved .nextflow folder'() {
+        given: 'the history lives in a copied cache folder, not in <dir>/.nextflow'
+        def moved = Files.createDirectories(tmp.resolve('backup/nf-cache'))
+        def rev = 'afff16a9b45c8e8a4f5a3743780ac13a541762f8'
+        def lines = ['old', 'new'].withIndex().collect { String name, int i ->
+            ["2026-09-08 12:0${i}:00", '1.5s', name, 'OK', rev, UUID.randomUUID().toString(), 'nextflow run hello'].join('\t')
+        }
+        Files.write(moved.resolve('history'), (lines.join('\n') + '\n').bytes)
+        def project = Files.createDirectories(tmp.resolve('project'))
+
+        expect:
+        new RunLoader(project).withCacheDir(moved).lastPair(1) == ['old', 'new']
+
+        when: 'without the override the project has no history'
+        new RunLoader(project).lastPair(1)
+
+        then:
+        def e = thrown(IllegalArgumentException)
+        e.message.contains('--cache-dir')
+    }
+
     def 'lastPair with the default B offset compares run A-back against the latest'() {
         given:
         def loader = loaderWithHistory(['r0', 'r1', 'r2', 'r3', 'r4'])

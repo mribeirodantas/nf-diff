@@ -14,6 +14,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the run's `lineage.store.location` and the default `.lineage/`, so a store
   that was moved, or copied down from remote storage, can still be used. The
   directory must exist.
+- **Point `nf-diff` at Nextflow files that moved.** `--cache-dir` (the
+  `.nextflow/` history and cache), `--config` (used in place of the project's
+  `nextflow.config`) and `--log` (the Nextflow log, for the version), each with
+  `-a`/`-b` forms for one run. Without them, `nf-diff` now honours Nextflow's
+  own `NXF_CACHE_DIR`, `NXF_LOG_FILE` and the run's `-log` option.
+- **Missing files are named.** A `-c` file from a run's launch command that
+  no longer exists is listed in the Configuration layer's note instead of being
+  skipped silently, and a run whose Nextflow version cannot be found says which
+  log was searched.
 
 ### Changed
 

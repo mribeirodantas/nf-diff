@@ -35,8 +35,21 @@ import nextflow.util.HistoryFile
 @CompileStatic
 class RunLoader {
 
-    /** Project directory that contains the {@code .nextflow/} folder. */
-    private final Path nextflowDir
+    /** Directory the runs were launched from: config, logs and lineage are found from here. */
+    private final Path launchDir
+
+    /**
+     * Nextflow's cache folder, holding {@code history} and {@code cache/}:
+     * {@code NXF_CACHE_DIR} when set, else {@code <launchDir>/.nextflow}.
+     * Override with {@link #withCacheDir}.
+     */
+    private Path nextflowDir
+
+    /** Nextflow log file given on the command line ({@code --log}); null = work it out per run. */
+    private Path logFile
+
+    /** Config file used in place of {@code nextflow.config} ({@code --config}); null = the one on disk. */
+    private Path configFile
 
     /**
      * Central archive consulted when a run is not present in the local history/
@@ -47,7 +60,8 @@ class RunLoader {
     private Path archiveDir = ArchiveStore.defaultDir()
 
     RunLoader(Path baseDir) {
-        this.nextflowDir = baseDir.resolve('.nextflow')
+        this.launchDir = baseDir
+        this.nextflowDir = defaultCacheDir(baseDir)
     }
 
     /**
@@ -55,6 +69,39 @@ class RunLoader {
      * set it replaces the location read from the run's config.
      */
     private Path lineageDir
+
+    /**
+     * Nextflow's cache folder for a run launched from {@code launchDir}: where
+     * {@code NXF_CACHE_DIR} points (relative to {@code launchDir}), else
+     * {@code <launchDir>/.nextflow}, as Nextflow itself decides.
+     */
+    static Path defaultCacheDir(Path launchDir, Map<String,String> env = System.getenv()) {
+        final custom = env?.get('NXF_CACHE_DIR')
+        if( custom ) {
+            final p = java.nio.file.Paths.get(custom)
+            return p.isAbsolute() ? p : launchDir.resolve(p)
+        }
+        return launchDir.resolve('.nextflow')
+    }
+
+    /** Read history and task cache from {@code dir} (a {@code .nextflow} folder); returns {@code this}. */
+    RunLoader withCacheDir(Path dir) {
+        if( dir != null )
+            this.nextflowDir = dir
+        return this
+    }
+
+    /** Resolve the run's config with {@code file} in place of its {@code nextflow.config}; returns {@code this}. */
+    RunLoader withConfigFile(Path file) {
+        this.configFile = file
+        return this
+    }
+
+    /** Read the Nextflow version from {@code file} and its rotated copies; returns {@code this}. */
+    RunLoader withLogFile(Path file) {
+        this.logFile = file
+        return this
+    }
 
     /** Read the run's lineage from {@code dir} instead of its configured store; returns {@code this}. */
     RunLoader withLineageDir(Path dir) {
@@ -144,12 +191,12 @@ class RunLoader {
         snapshot.tasks = loadTasks(record.sessionId, record.runName)
         snapshot.lineageLocation = lineageDir != null
                 ? lineageDir.toAbsolutePath().normalize().toString()
-                : LineageStore.configuredLocation(record.command, nextflowDir.getParent(), record.revisionId)
+                : LineageStore.configuredLocation(record.command, launchDir, record.revisionId, configFile)
         populateEnvironment(snapshot)
         // No lineage record: recover the Nextflow version from the rotated
         // .nextflow.log* files, which only cover the ten most recent runs.
         if( !snapshot.nextflowVersion )
-            populateVersionFromLogs(snapshot)
+            populateVersionFromLogs(snapshot, record.command)
         // Fall back to the recorded command's positional project argument when
         // the lineage store did not supply a pipeline name (no .lineage/ store).
         if( !snapshot.pipeline )
@@ -187,7 +234,7 @@ class RunLoader {
      * null and the report omits the corresponding rows.
      */
     private void populateEnvironment(RunSnapshot snapshot) {
-        final store = LineageStore.locate(nextflowDir.getParent(), snapshot.lineageLocation)
+        final store = LineageStore.locate(launchDir, snapshot.lineageLocation)
         if( store == null )
             return
         final env = store.environmentForSession(snapshot.sessionId, snapshot.runName)
@@ -203,14 +250,19 @@ class RunLoader {
     }
 
     /**
-     * Fill {@code nextflowVersion}/{@code nextflowBuild} from the launch
-     * directory's {@code .nextflow.log*} files. Best-effort: leaves the fields
-     * null when no log matches the run's session id and run name.
+     * Fill {@code nextflowVersion}/{@code nextflowBuild} from the run's Nextflow
+     * log and its rotated copies (see {@link NextflowLogReader#logFileFor}).
+     * Best-effort: leaves the fields null when no log matches the run's session
+     * id and run name, and says where it looked.
      */
-    private void populateVersionFromLogs(RunSnapshot snapshot) {
-        final info = new NextflowLogReader(nextflowDir.getParent()).versionFor(snapshot.sessionId, snapshot.runName)
-        if( info == null )
+    private void populateVersionFromLogs(RunSnapshot snapshot, String command) {
+        final file = NextflowLogReader.logFileFor(command, launchDir, logFile)
+        final info = file != null ? NextflowLogReader.forLogFile(file).versionFor(snapshot.sessionId, snapshot.runName) : null
+        if( info == null ) {
+            log.info "nf-diff: Nextflow version of run '${snapshot.runName}' is unknown: no lineage record, and no " +
+                    "Nextflow log for it at ${file}(.N). Pass --log to point at the run's log."
             return
+        }
         snapshot.nextflowVersion = info.version
         snapshot.nextflowBuild   = info.build
     }
@@ -272,7 +324,7 @@ class RunLoader {
     private HistoryFile openHistory() {
         final path = historyPath()
         if( !path.toFile().exists() )
-            throw new IllegalArgumentException("No Nextflow history found at ${path} — run from a project directory or pass --dir")
+            throw new IllegalArgumentException("No Nextflow history found at ${path} — run from a project directory or pass --dir or --cache-dir")
         return new HistoryFile(path.toFile())
     }
 

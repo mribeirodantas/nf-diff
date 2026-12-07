@@ -652,6 +652,26 @@ class RunComparatorTest extends Specification {
         diff.configNote?.contains('on-disk config')
     }
 
+    def 'the config note names a replacement config and -c files that are gone'() {
+        given:
+        Files.write(projectDir.resolve('nextflow.config'), 'process.cpus = 1\n'.getBytes('UTF-8'))
+        def moved = Files.write(projectDir.resolve('moved.config'), 'process.cpus = 6\n'.getBytes('UTF-8'))
+        def tasks = [task(process: 'FOO', name: 'FOO (1)', display: [status: 'COMPLETED'])]
+        def a = snap('runA', tasks.collect { it }, 'nextflow run main.nf -c gone.config')
+        def b = snap('runB', tasks.collect { it }, 'nextflow run main.nf')
+
+        when:
+        def diff = new RunComparator(new CompareOptions(baseDir: projectDir, configFileB: moved)).compare(a, b)
+
+        then: 'run B used the replacement'
+        def cpus = diff.config.find { it.field == 'process.cpus' }
+        cpus.valueA == '1' && cpus.valueB == '6'
+
+        and:
+        diff.configNote.contains("run B used `${moved}`")
+        diff.configNote.contains("run A's `gone.config`")
+    }
+
     def 'configuration layer is skipped when no project directory is given'() {
         given:
         def tasks = [task(process: 'FOO', name: 'FOO (1)', display: [status: 'COMPLETED'])]

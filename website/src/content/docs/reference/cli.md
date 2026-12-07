@@ -28,6 +28,12 @@ See [Choose runs to compare](../../guides/choose-runs/) for examples.
 | `-l`, `--last[=N\|A:B]` | Compare recent runs from the history. `--last` compares the two latest runs. `--last=N` compares the run *N* before the latest with the latest. `--last=A:B` compares the runs *A* and *B* before the latest (`0` = latest, `A > B >= 0`). Counts finished runs only. Cannot be used with run names. |
 | `--dir=<dir>` | Project directory that holds `.nextflow/`. Default: `.`. |
 | `--dir-a=<dir>`, `--dir-b=<dir>` | Project directory for run A or run B. Each one falls back to `--dir`. Cannot be used with `--last`. |
+| `--cache-dir=<dir>` | Nextflow cache folder with the run history and task cache. Default: `$NXF_CACHE_DIR`, else `<dir>/.nextflow`. See [When the Nextflow files moved](../../guides/choose-runs/#when-the-nextflow-files-moved). |
+| `--cache-dir-a=<dir>`, `--cache-dir-b=<dir>` | Cache folder for run A or run B. Each one falls back to `--cache-dir`. Differing values cannot be used with `--last`. |
+| `--config=<file>` | Config file to use in place of the project's `nextflow.config`. The run's `-c` files and `-profile` still apply. Ignored for a run launched with `-C`. |
+| `--config-a=<file>`, `--config-b=<file>` | Replacement config for run A or run B. Each one falls back to `--config`. |
+| `--log=<file>` | Nextflow log to read the Nextflow version from, with its rotated copies. Default: the run's `-log`, else `$NXF_LOG_FILE`, else `<dir>/.nextflow.log`. |
+| `--log-a=<file>`, `--log-b=<file>` | Log file for run A or run B. Each one falls back to `--log`. |
 | `--lineage-dir=<dir>` | Nextflow lineage store to read for both runs. Overrides the run's `lineage.store.location`, which is otherwise read from its config, and the default `.lineage/`. The directory must exist. |
 | `--lineage-dir-a=<dir>`, `--lineage-dir-b=<dir>` | Lineage store for run A or run B. Each one falls back to `--lineage-dir`. |
 | `--archive-dir=<dir>` | Central run archive to read when a run is not in the local history. Default: `$NXF_HOME/nf-diff/archive`, or `NXF_DIFF_ARCHIVE_DIR`. See [Central run archive](../../guides/run-archive/). |

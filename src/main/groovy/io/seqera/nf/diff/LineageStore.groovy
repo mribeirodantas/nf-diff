@@ -151,11 +151,11 @@ class LineageStore {
      * its resolved Nextflow config (see {@link ConfigLoader#resolveCached}), or
      * {@code null} when it set none or the config cannot be resolved.
      */
-    static String configuredLocation(String command, Path launchDir, String revision) {
+    static String configuredLocation(String command, Path launchDir, String revision, Path configFile = null) {
         if( !command )
             return null
         try {
-            return ConfigLoader.resolveCached(command, launchDir, revision).get(LOCATION_KEY) ?: null
+            return ConfigLoader.resolveCached(command, launchDir, revision, configFile).get(LOCATION_KEY) ?: null
         }
         catch( Exception e ) {
             log.debug "nf-diff: could not resolve ${LOCATION_KEY} for '${command}': ${e.message}"
