@@ -285,6 +285,10 @@
 <td>Report path. Default: <code dir="auto">nf-diff-report.&lt;ext&gt;</code>, where <code dir="auto">&lt;ext&gt;</code> matches the format. Use <code dir="auto">-</code> to write to stdout.</td>
 </tr>
 <tr>
+<td><code dir="auto">--output-html=&lt;file&gt;</code>, <code dir="auto">--output-json=&lt;file&gt;</code>, <code dir="auto">--output-md=&lt;file&gt;</code></td>
+<td>Also write the report in that format, from the same comparison. Use these instead of running <code dir="auto">nf-diff</code> twice. Written even with <code dir="auto">--summary-only</code>. Cannot be <code dir="auto">-</code> or the <code dir="auto">--output</code> path.</td>
+</tr>
+<tr>
 <td><code dir="auto">-q</code>, <code dir="auto">--quiet</code>, <code dir="auto">--summary-only</code></td>
 <td>Print only the summary block. Do not write the report. Exit codes do not change.</td>
 </tr>
