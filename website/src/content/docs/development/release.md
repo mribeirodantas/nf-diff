@@ -23,7 +23,16 @@ This makes sure that a local build never has the same version number as a publis
    git push origin v0.9.7
    ```
 
-5. In `build.gradle`, set the next development version, for example `0.9.8-dev`. Commit the change.
+5. Move the major version tag of the GitHub Action to the release, so `uses: mribeirodantas/nf-diff@v1` gets it. Skip this for a new major version's first pre-release.
+
+   ```bash
+   git tag -f v1 v1.0.0
+   git push -f origin v1
+   ```
+
+   The release workflow runs only on full version tags (`v1.2.3`), so the moving tag does not start a release.
+
+6. In `build.gradle`, set the next development version, for example `0.9.8-dev`. Commit the change.
 
 ## What the release workflow does
 

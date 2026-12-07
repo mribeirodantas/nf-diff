@@ -101,6 +101,13 @@ inputs:
     description: 'Additional raw arguments appended to the diff command verbatim.'
     required: false
     default: ''
+  plugin-version:
+    description: >-
+      nf-diff release to run, for example `1.0.0`. Empty runs the latest
+      release from the plugin registry. Pinning needs Nextflow 26.10 or later;
+      older versions can only run the latest release.
+    required: false
+    default: ''
   nextflow-version:
     description: 'Nextflow version to install (also exported as NXF_VER). Empty = setup-nextflow default.'
     required: false
@@ -204,6 +211,7 @@ runs:
         INPUT_PUBLISHED_B: ${{ inputs.published-b }}
         INPUT_EXTRA_ARGS: ${{ inputs.extra-args }}
         INPUT_FAIL_ON_CHANGE: ${{ inputs.fail-on-change }}
+        INPUT_PLUGIN_VERSION: ${{ inputs.plugin-version }}
       run: |
         set -uo pipefail
 
@@ -224,9 +232,18 @@ runs:
         fi
 
         # Build base args (excluding format, output, and fail-on-change).
-        # nf-diff must be invoked by its BARE id (`nf-diff:diff`), never pinned
-        # as `nf-diff@<version>:diff`.
-        base_args=(nf-diff:diff)
+        # The bare id (`nf-diff:diff`) runs the latest registry release.
+        # `nf-diff@<version>:diff` pins one, but only Nextflow 26.10+ accepts
+        # it: older launchers fail with "Cannot find target plugin".
+        plugin_id='nf-diff'
+        if [[ -n "$INPUT_PLUGIN_VERSION" ]]; then
+          if [[ ! "$INPUT_PLUGIN_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::nf-diff: plugin-version '${INPUT_PLUGIN_VERSION}' is not a version such as 1.0.0." >&2
+            exit 2
+          fi
+          plugin_id="nf-diff@${INPUT_PLUGIN_VERSION}"
+        fi
+        base_args=("${plugin_id}:diff")
 
         last="$INPUT_LAST"
         if [[ -n "$last" ]]; then
@@ -283,7 +300,13 @@ runs:
         code=$?
         wait
 
-        # The bare plugin id resolves the latest release, which may predate
+        if [[ $code -ne 0 && -n "$INPUT_PLUGIN_VERSION" ]] && grep -q "Cannot find target plugin" "$stderr_log"; then
+          echo "::error::nf-diff: plugin-version needs Nextflow 26.10 or later; this Nextflow can only run the latest nf-diff release. Set nextflow-version to 26.10.0 or later, or leave plugin-version empty." >&2
+          rm -f "$stderr_log"
+          exit 1
+        fi
+
+        # The plugin release (the latest, or a pinned plugin-version) may predate
         # --output-html. If it rejected the option, fall back to the old way:
         # the main report, then a second run for the HTML.
         if [[ $code -eq 2 && ${#one_pass[@]} -gt 0 ]] && grep -q "unknown option '--output-html'" "$stderr_log"; then

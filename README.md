@@ -78,18 +78,20 @@ For working examples, see PR [#1](https://github.com/mribeirodantas/demo-nf-pipe
 
 ```yaml
 - name: Compare PR run with baseline
-  uses: mribeirodantas/nf-diff@main
+  uses: mribeirodantas/nf-diff@v1
   with:
     last: 'true'
     format: md
     comment-pr: 'true'
 ```
 
+`@v1` follows every 1.x release of the Action. It runs the latest nf-diff plugin release; to pin one, add `plugin-version: '1.0.0'` (needs Nextflow 26.10 or later).
+
 See **[Use nf-diff in CI](https://mribeirodantas.github.io/nf-diff/latest/ci/overview/)** for complete workflows, including the **cache-backed baseline pattern** that compares PR runs against `main` without running the pipeline twice.
 
 > **Local / unpublished builds:** run `make dev-repo` and
 > `export NXF_PLUGINS_TEST_REPOSITORY="file://$PWD/build/plugin-repo/plugins.json"`
-> first, then invoke the **bare id** `nf-diff:diff` (not a pinned version). See
+> first, then invoke the **bare id** `nf-diff:diff`. See
 > [Installation](https://mribeirodantas.github.io/nf-diff/latest/getting-started/installation/) for details.
 
 ## Documentation

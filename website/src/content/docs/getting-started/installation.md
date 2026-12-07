@@ -44,14 +44,18 @@ Use a local build when the plugin is not yet published, or to test a change.
    ```
 
 :::caution[Use the bare id `nf-diff:diff`]
-Do not pin a version on the command line.
-
-- Nextflow's `plugin` command finds the plugin by its bare id.
-- `nf-diff@<version>:diff` starts the plugin, then fails with `Cannot find target plugin: nf-diff@<version>`.
-- The `dev-repo` step gives the bare id a source that advertises the plugin's version.
-
-This rule applies only to the `nextflow plugin` command. In a `plugins { }` block you pin a version, as for any other plugin.
+For a local build, do not pin a version on the command line. The `dev-repo` step gives the bare id a source that advertises the build's version.
 :::
+
+### Run a specific release
+
+The bare id `nf-diff:diff` runs the latest release. To run one release, put its version in the id:
+
+```bash
+nextflow plugin nf-diff@1.0.0:diff <runA> <runB>
+```
+
+This needs Nextflow 26.10 or later. Older versions start the plugin, then fail with `Cannot find target plugin: nf-diff@1.0.0`; with them, use the bare id.
 
 ## Next step
 

@@ -67,7 +67,7 @@ jobs:
 
       # Compare cross-directory runs
       - name: Run nf-diff
-        uses: mribeirodantas/nf-diff@main
+        uses: mribeirodantas/nf-diff@v1
         with:
           setup-java: 'false'
           setup-nextflow: 'false'

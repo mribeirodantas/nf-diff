@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **`plugin-version` input for the GitHub Action.** Pin the nf-diff release
+  the Action runs, for example `plugin-version: '1.0.0'`. Empty (the default)
+  still runs the latest release. Pinning needs Nextflow 26.10 or later, the
+  first launcher that accepts `nf-diff@<version>:diff`; with an older one the
+  step fails with a clear message. The docs now recommend
+  `mribeirodantas/nf-diff@v1`, a tag that moves to each 1.x release.
+
 - **Several report formats from one run.** `--output-html`, `--output-json`
   and `--output-md` write the report in that format as well as the main
   `--output`, from the same comparison. The GitHub Action uses `--output-html`

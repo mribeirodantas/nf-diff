@@ -102,7 +102,7 @@ jobs:
       # 3. Compare PR run against baseline (only if baseline cache was restored)
       - name: Run nf-diff against baseline
         if: steps.restore-baseline.outputs.cache-matched-key != ''
-        uses: mribeirodantas/nf-diff@main
+        uses: mribeirodantas/nf-diff@v1
         with:
           setup-java: 'false'       # Nextflow & Java already set up above
           setup-nextflow: 'false'
