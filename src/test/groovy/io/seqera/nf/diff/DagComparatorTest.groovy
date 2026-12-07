@@ -28,6 +28,11 @@ class DagComparatorTest extends Specification {
     @TempDir
     Path tmp
 
+    def cleanup() {
+        LineageStore.maxRecords = LineageStore.MAX_RECORDS
+        LineageStore.clearIndexCache()
+    }
+
     /** Create a task work dir under {@code tmp} and return it. */
     private Path workdir(String name) {
         return Files.createDirectories(tmp.resolve(name))
@@ -151,6 +156,38 @@ class DagComparatorTest extends Specification {
         graph.source == DagComparator.Source.LINEAGE
         graph.edges.collect { "${it.from}->${it.to}" } == ['A->B']
         graph.unreadableLineage == null
+    }
+
+    def 'flags a lineage store that has more records than nf-diff reads'() {
+        given:
+        LineageStore.maxRecords = 2
+        def sid = UUID.randomUUID()
+        def store = Files.createDirectories(tmp.resolve('.lineage'))
+        ['h1', 'h2', 'h3'].each { lineageRecord(store, it, [type: 'TaskRun', sessionId: sid.toString(), name: 'A', input: []]) }
+        def run = new RunSnapshot(sessionId: sid, tasks: [task('A', null)])
+
+        when:
+        def graph = new DagComparator().graphOf(run, tmp)
+
+        then:
+        graph.source == DagComparator.Source.LINEAGE
+        graph.lineageTruncated
+    }
+
+    def 'a run whose records are past the cap falls back, still flagged'() {
+        given: 'the cap is reached before any of this session\'s records'
+        LineageStore.maxRecords = 0
+        def sid = UUID.randomUUID()
+        def store = Files.createDirectories(tmp.resolve('.lineage'))
+        lineageRecord(store, 'h1', [type: 'TaskRun', sessionId: sid.toString(), name: 'A', input: []])
+        def run = new RunSnapshot(sessionId: sid, tasks: [task('A', null)])
+
+        when:
+        def graph = new DagComparator().graphOf(run, tmp)
+
+        then:
+        graph.source != DagComparator.Source.LINEAGE
+        graph.lineageTruncated
     }
 
     def 'flags a configured lineage store that cannot be read'() {

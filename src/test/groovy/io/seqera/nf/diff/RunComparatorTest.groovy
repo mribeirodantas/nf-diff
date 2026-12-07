@@ -1244,6 +1244,30 @@ class RunComparatorTest extends Specification {
         diff.tasksRemoved == 1
     }
 
+    def 'the wiring note says when the lineage store was read only in part'() {
+        given: 'one store, shared by both runs, with more records than the cap'
+        LineageStore.maxRecords = 2
+        def a = snap('runA', [task(process: 'P', name: 'P (1)')])
+        def b = snap('runB', [task(process: 'P', name: 'P (1)')])
+        def store = java.nio.file.Files.createDirectories(projectDir.resolve('.lineage'))
+        def rec = { String hash, UUID sid ->
+            def dir = java.nio.file.Files.createDirectories(store.resolve(hash))
+            java.nio.file.Files.write(dir.resolve('.data.json'),
+                    groovy.json.JsonOutput.toJson([type: 'TaskRun', sessionId: sid.toString(), name: 'P (1)', input: []]).bytes)
+        }
+        rec('h1', a.sessionId); rec('h2', b.sessionId); rec('h3', b.sessionId)
+
+        when:
+        def diff = new RunComparator(new CompareOptions(diffDag: true, baseDir: projectDir)).compare(a, b)
+
+        then:
+        diff.dagNote.contains('**Incomplete:** The lineage store of both runs has more than 2 records.')
+
+        cleanup:
+        LineageStore.maxRecords = LineageStore.MAX_RECORDS
+        LineageStore.clearIndexCache()
+    }
+
     def 'DAG edges of a renamed process are compared under its run B name'() {
         given: 'run A wires EXAMPLEFOO -> CONSUME, run B the same work as EXAMPLE_FOO -> CONSUME'
         def wd = { String run, String proc ->

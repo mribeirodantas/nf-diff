@@ -88,6 +88,11 @@ class DagComparator {
          * not be read (missing, or a remote store); null otherwise.
          */
         String unreadableLineage
+        /**
+         * True when the run's lineage store has more records than nf-diff reads
+         * ({@link LineageStore#MAX_RECORDS}), so its wiring may be incomplete.
+         */
+        boolean lineageTruncated
     }
 
     /**
@@ -102,11 +107,14 @@ class DagComparator {
             final edges = store.edgesForSession(run.sessionId, run.runName)
             if( edges != null ) {
                 log.debug "nf-diff: reconstructed ${edges.size()} DAG edge(s) for '${run.runName}' from the lineage store"
-                return new RunGraph(edges: edges, source: Source.LINEAGE, anyWorkdir: true, missingWorkdirs: 0)
+                return new RunGraph(edges: edges, source: Source.LINEAGE, anyWorkdir: true, missingWorkdirs: 0,
+                        lineageTruncated: store.truncated)
             }
             log.debug "nf-diff: lineage store present but held no wiring for '${run.runName}'; falling back to work-dir symlinks"
         }
         final graph = symlinkGraphOf(run)
+        // The run's records may be among those past the cap.
+        graph.lineageTruncated = store != null && store.truncated
         if( run.lineageLocation ) {
             final root = LineageStore.resolveLocation(projectDir, run.lineageLocation)
             if( root == null || !Files.isDirectory(root) )

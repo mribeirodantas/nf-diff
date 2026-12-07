@@ -96,6 +96,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   values and the fold change in words ("2.4× slower", "9.5× faster").
 ### Fixed
 
+- **The lineage store is read once, and a partial read is reported.** The
+  store was walked and parsed up to six times per diff (the environment and
+  the wiring of each run). It is now read once into an index that every lookup
+  shares. A store with more than 200,000 records is still read only in part,
+  but the process-wiring note now says so (**Incomplete**) instead of calling
+  the graph complete; before, only the log mentioned it.
 - **Large line diffs no longer run out of memory.** The line diff built an
   n×m table, so raising `--outputs-max-lines` or `--logs-max-lines` to around
   20,000 exhausted a 512 MB heap, and 10,000 lines already took 5 s per file.
