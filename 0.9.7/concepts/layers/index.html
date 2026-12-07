@@ -324,7 +324,7 @@
 <p>Compares the files that each matched task wrote to its work directory. See <a href="../../guides/compare-files/#task-outputs">Compare files</a>.</p>
 <ul>
 <li>Files are compared by size, then by SHA-256. Each file is added, removed, changed or unchanged.</li>
-<li>A changed text file also gets a line diff, limited to <code dir="auto">--outputs-max-lines</code> (default <code dir="auto">1000</code>) and a fixed byte cap.</li>
+<li>A changed text file also gets a line diff, limited to <code dir="auto">--outputs-max-lines</code> (default <code dir="auto">1000</code>) and a fixed byte cap. If more than 2,000 lines differ, the changed block is shown whole and marked <strong>block diff</strong>.</li>
 <li>A binary file (a NUL byte at the start) shows only the size or hash change.</li>
 <li>Gzip files (<code dir="auto">.gz</code>, <code dir="auto">.bgz</code>, and BGZF such as <code dir="auto">.vcf.gz</code>) are found by their magic bytes. <code dir="auto">nf-diff</code> compares the decompressed content, so a different <code dir="auto">gzip</code> timestamp or file name is not a change. A changed gzip text file gets a line diff of the decompressed text.</li>
 <li>With <code dir="auto">--outputs-max-bytes</code>, gzip files larger than the cap use the raw bytes.</li>
