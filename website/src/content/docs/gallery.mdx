@@ -1,26 +1,48 @@
 ---
 title: Gallery
-description: See a real nf-diff HTML report rendered in the browser.
+description: Sample nf-diff HTML reports, rendered in the browser.
 ---
 
 import { LinkCard } from '@astrojs/starlight/components';
 
-See a real `nf-diff` HTML report in your browser.
+Open a real `nf-diff` HTML report in your browser. Click through its pages and try the theme toggle. Each report opens in a new tab.
 
-- The example comes from the [`examples/rich-report`](https://github.com/mribeirodantas/nf-diff/tree/main/examples/rich-report) demo pipeline.
-- Click through the pages and try the theme toggle.
-- The sidebar pages depend on the layers that were turned on. Examples are Metadata, Parameters, Configuration, Processes, Tasks, Failures and Performance.
+## A real pipeline upgrade
+
+[nf-core/rnavar](https://nf-co.re/rnavar) 1.2.3 compared with 1.3.0, both on the pipeline's `test` profile, with `--diff-all`.
+
+- Tool versions that changed, for example samtools 1.22.1 → 1.23.1 and MultiQC 1.33 → 1.35.
+- Processes added and removed where the recalibration stats moved into a subworkflow.
+- Process wiring read from the lineage store, and the changed outputs, inputs and logs of each task.
 
 <LinkCard
-  title="Open the sample report"
-  description="The full HTML report, in a new tab."
+  title="Open the rnavar upgrade report"
+  description="nf-core/rnavar 1.2.3 → 1.3.0."
+  href="../examples/rnavar-upgrade.html"
+  target="_blank"
+  rel="noopener"
+/>
+
+See [`examples/rnavar-upgrade`](https://github.com/mribeirodantas/nf-diff/tree/main/examples/rnavar-upgrade) for the script that makes it.
+
+## A demo of every layer
+
+A small demo pipeline, run twice with changes made to show every part of the report: parameters, configuration, software, process wiring, a slower task, a failed task, and changed outputs and logs.
+
+<LinkCard
+  title="Open the demo report"
+  description="Every layer of the report, from the examples/rich-report demo."
   href="../examples/rich-report.html"
   target="_blank"
   rel="noopener"
 />
 
+See [`examples/rich-report`](https://github.com/mribeirodantas/nf-diff/tree/main/examples/rich-report) for the demo pipeline.
+
+The pages in a report's sidebar depend on the layers that were turned on.
+
 ## Related pages
 
 - [Report formats](../reference/output/): what the report contains.
-- [CLI options](../reference/cli/): the options behind this report.
+- [CLI options](../reference/cli/): the options behind these reports.
 - [Comparison layers](../concepts/layers/): what each sidebar page detects.

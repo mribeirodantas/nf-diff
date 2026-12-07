@@ -11,6 +11,7 @@ on:
       - 'docs/**'
       - 'website/**'
       - 'examples/rich-report/**'
+      - 'examples/rnavar-upgrade/**'
       - '.github/workflows/docs.yml'
   release:
     types: [published]
