@@ -20,7 +20,6 @@ import java.nio.file.FileVisitOption
 import java.nio.file.FileVisitResult
 import java.nio.file.Files
 import java.nio.file.Path
-import java.nio.file.Paths
 import java.nio.file.SimpleFileVisitor
 import java.nio.file.attribute.BasicFileAttributes
 
@@ -91,14 +90,12 @@ class InputComparator {
                 workdirA : a?.workdir,
                 workdirB : b?.workdir )
 
-        final dirA = toDir(a?.workdir)
-        final dirB = toDir(b?.workdir)
+        final dirA = WorkDirs.localDir(a?.workdir)
+        final dirB = WorkDirs.localDir(b?.workdir)
         od.availableA = dirA != null
         od.availableB = dirB != null
         if( dirA == null || dirB == null ) {
-            od.note = !od.availableA && !od.availableB
-                    ? 'Neither work directory is available locally, so inputs cannot be compared.'
-                    : "Run ${!od.availableA ? 'A' : 'B'}'s work directory is not available locally, so inputs cannot be compared.".toString()
+            od.note = WorkDirs.unavailableNote(od.availableA, od.availableB, 'inputs')
             return od
         }
         if( dirA.toAbsolutePath().normalize() == dirB.toAbsolutePath().normalize() ) {
@@ -133,19 +130,6 @@ class InputComparator {
         if( notes )
             od.note = notes.join(' ')
         return od
-    }
-
-    private static Path toDir(String workdir) {
-        if( !workdir )
-            return null
-        try {
-            final p = Paths.get(workdir)
-            return Files.isDirectory(p) ? p : null
-        }
-        catch( Exception e ) {
-            log.debug "nf-diff: work dir '${workdir}' is not a usable local path: ${e.message}"
-            return null
-        }
     }
 
     /**

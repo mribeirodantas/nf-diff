@@ -345,15 +345,8 @@ class ArchiveStore {
         snap.tasks.each { TaskInfo t ->
             if( !t.workdir )
                 return
-            Path wd
-            try {
-                wd = Paths.get(t.workdir)
-            }
-            catch( Exception e ) {
-                log.debug "nf-diff: task '${t.matchKey()}' work dir '${t.workdir}' is not a usable path: ${e.message}"
-                return
-            }
-            if( !Files.isDirectory(wd) ) {
+            final wd = WorkDirs.localDir(t.workdir)
+            if( wd == null ) {
                 log.debug "nf-diff: task '${t.matchKey()}' work dir '${t.workdir}' is not available locally; skipping file copy"
                 return
             }
