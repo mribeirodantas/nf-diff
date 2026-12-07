@@ -115,6 +115,30 @@
 <td>Project directory for run A or run B. Each one falls back to <code dir="auto">--dir</code>. Cannot be used with <code dir="auto">--last</code>.</td>
 </tr>
 <tr>
+<td><code dir="auto">--cache-dir=&lt;dir&gt;</code></td>
+<td>Nextflow cache folder with the run history and task cache. Default: <code dir="auto">$NXF_CACHE_DIR</code>, else <code dir="auto">&lt;dir&gt;/.nextflow</code>. See <a href="../../guides/choose-runs/#when-the-nextflow-files-moved">When the Nextflow files moved</a>.</td>
+</tr>
+<tr>
+<td><code dir="auto">--cache-dir-a=&lt;dir&gt;</code>, <code dir="auto">--cache-dir-b=&lt;dir&gt;</code></td>
+<td>Cache folder for run A or run B. Each one falls back to <code dir="auto">--cache-dir</code>. Differing values cannot be used with <code dir="auto">--last</code>.</td>
+</tr>
+<tr>
+<td><code dir="auto">--config=&lt;file&gt;</code></td>
+<td>Config file to use in place of the project’s <code dir="auto">nextflow.config</code>. The run’s <code dir="auto">-c</code> files and <code dir="auto">-profile</code> still apply. Ignored for a run launched with <code dir="auto">-C</code>.</td>
+</tr>
+<tr>
+<td><code dir="auto">--config-a=&lt;file&gt;</code>, <code dir="auto">--config-b=&lt;file&gt;</code></td>
+<td>Replacement config for run A or run B. Each one falls back to <code dir="auto">--config</code>.</td>
+</tr>
+<tr>
+<td><code dir="auto">--log=&lt;file&gt;</code></td>
+<td>Nextflow log to read the Nextflow version from, with its rotated copies. Default: the run’s <code dir="auto">-log</code>, else <code dir="auto">$NXF_LOG_FILE</code>, else <code dir="auto">&lt;dir&gt;/.nextflow.log</code>.</td>
+</tr>
+<tr>
+<td><code dir="auto">--log-a=&lt;file&gt;</code>, <code dir="auto">--log-b=&lt;file&gt;</code></td>
+<td>Log file for run A or run B. Each one falls back to <code dir="auto">--log</code>.</td>
+</tr>
+<tr>
 <td><code dir="auto">--lineage-dir=&lt;dir&gt;</code></td>
 <td>Nextflow lineage store to read for both runs. Overrides the run’s <code dir="auto">lineage.store.location</code>, which is otherwise read from its config, and the default <code dir="auto">.lineage/</code>. The directory must exist.</td>
 </tr>
