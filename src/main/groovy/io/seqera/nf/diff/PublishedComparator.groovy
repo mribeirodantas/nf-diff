@@ -70,13 +70,13 @@ class PublishedComparator {
                 dirA: dirA?.toString(),
                 dirB: dirB?.toString() )
 
-        final rootA = toDir(dirA)
-        final rootB = toDir(dirB)
+        final rootA = WorkDirs.existingDir(dirA, 'published dir')
+        final rootB = WorkDirs.existingDir(dirB, 'published dir')
         pd.availableA = rootA != null
         pd.availableB = rootB != null
 
         if( rootA == null || rootB == null ) {
-            pd.note = unavailableNote(pd)
+            pd.note = WorkDirs.unavailableNote(pd.availableA, pd.availableB, 'published outputs', WorkDirs.Kind.PUBLISHED)
             return pd
         }
 
@@ -102,26 +102,6 @@ class PublishedComparator {
             pd.files << engine.compare(rel, rootA.resolve(rel), filesA.get(rel), rootB.resolve(rel), filesB.get(rel))
         }
         return pd
-    }
-
-    /** Resolve a directory path to a readable directory, or null. */
-    private static Path toDir(Path dir) {
-        if( dir == null )
-            return null
-        try {
-            return Files.isDirectory(dir) ? dir : null
-        }
-        catch( Exception e ) {
-            log.debug "nf-diff: published dir '${dir}' is not a usable local path: ${e.message}"
-            return null
-        }
-    }
-
-    private static String unavailableNote(PublishedDiff pd) {
-        if( !pd.availableA && !pd.availableB )
-            return 'Neither published directory exists locally, so published outputs cannot be compared.'
-        final missing = !pd.availableA ? 'A' : 'B'
-        return "Run ${missing}'s published directory does not exist locally, so published outputs cannot be compared."
     }
 
     /**

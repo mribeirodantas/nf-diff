@@ -21,7 +21,6 @@ import java.nio.channels.SeekableByteChannel
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.nio.file.Path
-import java.nio.file.Paths
 import java.nio.file.StandardOpenOption
 
 import groovy.transform.CompileStatic
@@ -78,13 +77,13 @@ class LogComparator {
                 statusA  : a?.status,
                 statusB  : b?.status )
 
-        final dirA = toDir(a?.workdir)
-        final dirB = toDir(b?.workdir)
+        final dirA = WorkDirs.localDir(a?.workdir)
+        final dirB = WorkDirs.localDir(b?.workdir)
         ld.availableA = dirA != null
         ld.availableB = dirB != null
 
         if( dirA == null || dirB == null ) {
-            ld.note = unavailableNote(ld)
+            ld.note = WorkDirs.unavailableNote(ld.availableA, ld.availableB, 'logs')
             return ld
         }
 
@@ -101,27 +100,6 @@ class LogComparator {
                 ld.logs << fd
         }
         return ld
-    }
-
-    /** Resolve a work dir string to a readable directory, or null. */
-    private static Path toDir(String workdir) {
-        if( !workdir )
-            return null
-        try {
-            final p = Paths.get(workdir)
-            return Files.isDirectory(p) ? p : null
-        }
-        catch( Exception e ) {
-            log.debug "nf-diff: work dir '${workdir}' is not a usable local path: ${e.message}"
-            return null
-        }
-    }
-
-    private static String unavailableNote(LogDiff ld) {
-        if( !ld.availableA && !ld.availableB )
-            return 'Neither work directory is available locally, so logs cannot be compared.'
-        final missing = !ld.availableA ? 'A' : 'B'
-        return "Run ${missing}'s work directory is not available locally, so logs cannot be compared."
     }
 
     /**

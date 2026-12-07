@@ -19,7 +19,6 @@ package io.seqera.nf.diff
 import java.nio.file.FileVisitResult
 import java.nio.file.Files
 import java.nio.file.Path
-import java.nio.file.Paths
 import java.nio.file.SimpleFileVisitor
 import java.nio.file.attribute.BasicFileAttributes
 
@@ -78,13 +77,13 @@ class OutputComparator {
                 workdirA : a?.workdir,
                 workdirB : b?.workdir )
 
-        final dirA = toDir(a?.workdir)
-        final dirB = toDir(b?.workdir)
+        final dirA = WorkDirs.localDir(a?.workdir)
+        final dirB = WorkDirs.localDir(b?.workdir)
         od.availableA = dirA != null
         od.availableB = dirB != null
 
         if( dirA == null || dirB == null ) {
-            od.note = unavailableNote(od)
+            od.note = WorkDirs.unavailableNote(od.availableA, od.availableB, 'outputs')
             return od
         }
 
@@ -110,27 +109,6 @@ class OutputComparator {
             od.files << engine.compare(rel, dirA.resolve(rel), filesA.get(rel), dirB.resolve(rel), filesB.get(rel))
         }
         return od
-    }
-
-    /** Resolve a work dir string to a readable directory, or null. */
-    private static Path toDir(String workdir) {
-        if( !workdir )
-            return null
-        try {
-            final p = Paths.get(workdir)
-            return Files.isDirectory(p) ? p : null
-        }
-        catch( Exception e ) {
-            log.debug "nf-diff: work dir '${workdir}' is not a usable local path: ${e.message}"
-            return null
-        }
-    }
-
-    private static String unavailableNote(OutputDiff od) {
-        if( !od.availableA && !od.availableB )
-            return 'Neither work directory is available locally, so outputs cannot be compared.'
-        final missing = !od.availableA ? 'A' : 'B'
-        return "Run ${missing}'s work directory is not available locally, so outputs cannot be compared."
     }
 
     /**

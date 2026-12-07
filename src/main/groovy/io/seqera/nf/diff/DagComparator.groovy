@@ -19,7 +19,6 @@ package io.seqera.nf.diff
 import java.nio.file.FileVisitResult
 import java.nio.file.Files
 import java.nio.file.Path
-import java.nio.file.Paths
 import java.nio.file.SimpleFileVisitor
 import java.nio.file.attribute.BasicFileAttributes
 
@@ -129,13 +128,13 @@ class DagComparator {
         // a resolved symlink target can be attributed back to its producer.
         final workdirToProcess = new LinkedHashMap<Path,String>()
         run.tasks.each { TaskInfo t ->
-            final dir = toDir(t.workdir)
+            final dir = WorkDirs.localDir(t.workdir)?.toAbsolutePath()?.normalize()
             if( dir != null && t.process )
                 workdirToProcess.put(dir, t.process)
         }
 
         run.tasks.each { TaskInfo t ->
-            final dir = toDir(t.workdir)
+            final dir = WorkDirs.localDir(t.workdir)?.toAbsolutePath()?.normalize()
             if( dir == null ) {
                 graph.missingWorkdirs++
                 return
@@ -222,17 +221,4 @@ class DagComparator {
         }
     }
 
-    /** Resolve a work dir string to a readable directory, or null. */
-    private static Path toDir(String workdir) {
-        if( !workdir )
-            return null
-        try {
-            final p = Paths.get(workdir)
-            return Files.isDirectory(p) ? p.toAbsolutePath().normalize() : null
-        }
-        catch( Exception e ) {
-            log.debug "nf-diff: work dir '${workdir}' is not a usable local path: ${e.message}"
-            return null
-        }
-    }
 }
