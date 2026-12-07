@@ -11,6 +11,12 @@ const versions = JSON.parse(readFileSync(versionsFile, 'utf-8'));
 
 console.log('Building all documentation versions...');
 
+// Copy the sample reports into public/ first. `npm run build` does this through
+// its `prebuild` hook, but this script calls `astro build` directly, so the hook
+// never runs here. public/examples/ is gitignored, and the deploy keeps files
+// already on gh-pages, so skipping this step leaves a stale report live.
+execSync('node scripts/copy-examples.mjs', { cwd: websiteDir, stdio: 'inherit' });
+
 // Clean and prepare temporary directory
 if (existsSync(tempDistDir)) {
   rmSync(tempDistDir, { recursive: true, force: true });
