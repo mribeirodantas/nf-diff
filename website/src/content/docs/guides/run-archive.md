@@ -23,7 +23,7 @@ The central run archive solves this problem. When a pipeline turns on the archiv
 
    ```groovy title="nextflow.config"
    plugins {
-       id 'nf-diff@0.9.7'
+       id 'nf-diff@1.0.0'
    }
 
    diff {
