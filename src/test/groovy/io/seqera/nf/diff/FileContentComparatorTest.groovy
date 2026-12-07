@@ -382,4 +382,33 @@ class FileContentComparatorTest extends Specification {
         expect:
         compare(new FileContentComparator(0L, 1000, 1e-6d), 'x', a, b).kind == Kind.CHANGED
     }
+
+    def 'a large file with a few changes gets an exact line diff'() {
+        given: '50,000 lines, beyond what the old n-by-m table could hold, with 50 changed'
+        def a = file('a.vcf', (0..<50_000).collect { "chr1\t${it}\tA" }.join('\n'))
+        def b = file('b.vcf', (0..<50_000).collect { it % 1000 == 0 ? "chr1\t${it}\tG" : "chr1\t${it}\tA" }.join('\n'))
+
+        when:
+        def fd = compare(new FileContentComparator(0L, 50_000), 'calls.vcf', a, b)
+
+        then:
+        fd.kind == DiffResult.Kind.CHANGED
+        !fd.approximate
+        fd.linesAdded() == 50 && fd.linesRemoved() == 50
+    }
+
+    def 'a file where most lines changed is diffed as a whole block'() {
+        given: 'every line differs, more than LineDiff.MAX_EDITS in total'
+        def n = LineDiff.MAX_EDITS
+        def a = file('a.txt', (0..<n).collect { "a${it}" }.join('\n'))
+        def b = file('b.txt', (0..<n).collect { "b${it}" }.join('\n'))
+
+        when:
+        def fd = compare(new FileContentComparator(0L, n), 'out.txt', a, b)
+
+        then:
+        fd.kind == DiffResult.Kind.CHANGED
+        fd.approximate
+        fd.linesRemoved() == n && fd.linesAdded() == n
+    }
 }

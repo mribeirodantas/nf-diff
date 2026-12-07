@@ -1462,6 +1462,8 @@ ${body}      </div>
         s << "<span class=\"mu\">${f.linesRemoved()} line${f.linesRemoved() == 1 ? '' : 's'} A · ${f.linesAdded()} line${f.linesAdded() == 1 ? '' : 's'} B</span>"
         if( f.truncated )
             s << ' <span class="tag-auto" title="Diff capped at the line limit">truncated</span>'
+        if( f.approximate )
+            s << ' <span class="tag-auto" title="Too many lines differ for a line-by-line match, so the changed block is shown whole">block diff</span>'
         s << "</div>\n"
         return s.toString()
     }
@@ -1540,6 +1542,8 @@ ${body}      </div>
                 body << "      <div class=\"log-file\"><span class=\"mono\">${esc(f.name)}</span> ${label}"
                 if( f.truncated )
                     body << ' <span class="tag-auto" title="Tailed to the line cap">tailed</span>'
+                if( f.approximate )
+                    body << ' <span class="tag-auto" title="Too many lines differ for a line-by-line match, so the changed block is shown whole">block diff</span>'
                 body << "</div>\n"
                 // A tailed log starts part-way through the file, so its line numbers are unknown.
                 body << diffView([f.ops], !f.truncated)

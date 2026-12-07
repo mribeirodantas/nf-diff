@@ -90,6 +90,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   values and the fold change in words ("2.4× slower", "9.5× faster").
 ### Fixed
 
+- **Large line diffs no longer run out of memory.** The line diff built an
+  n×m table, so raising `--outputs-max-lines` or `--logs-max-lines` to around
+  20,000 exhausted a 512 MB heap, and 10,000 lines already took 5 s per file.
+  It now trims the shared start and end and uses Myers' algorithm, whose cost
+  grows with the number of changed lines instead: 100,000 lines with 400
+  changes take about 0.5 s. When more than 2,000 lines differ, the changed
+  block is shown whole and marked **block diff** (`approximate` in JSON).
 - **A custom `lineage.store.location` is now honoured.** `nf-diff` only looked
   for the lineage store in `<launchDir>/.lineage`, so a run that stored its
   lineage elsewhere silently lost its authoritative process wiring and its

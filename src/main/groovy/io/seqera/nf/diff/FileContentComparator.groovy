@@ -321,7 +321,9 @@ class FileContentComparator {
             return
         fd.truncatedA = ta.truncated
         fd.truncatedB = tb.truncated
-        fd.ops = LineDiff.diff(ta.lines, tb.lines, tolerance)
+        final r = LineDiff.compute(ta.lines, tb.lines, tolerance)
+        fd.ops = r.ops
+        fd.approximate = r.approximate
     }
 
     /** Head content of a text file, or null when unreadable. */

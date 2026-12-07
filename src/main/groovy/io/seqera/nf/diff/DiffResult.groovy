@@ -497,6 +497,11 @@ class DiffResult {
         /** True when the line-level diff was capped (byte or line limit hit) on that side. */
         boolean truncatedA
         boolean truncatedB
+        /**
+         * True when too many lines differed for a minimal line diff, so the
+         * changed block is shown as a whole (see {@link LineDiff#MAX_EDITS}).
+         */
+        boolean approximate
 
         /** True when a line-level diff was computed for this file. */
         boolean hasLineDiff() { !ops.isEmpty() }
@@ -613,6 +618,8 @@ class DiffResult {
         boolean truncatedB
         /** Line-level diff ops (over the tailed content). */
         List<LineDiff.Op> ops = []
+        /** True when too many lines differed for a minimal diff (see {@link LineDiff#MAX_EDITS}). */
+        boolean approximate
 
         int linesAdded()   { ops.count { it.type == LineDiff.Type.INSERT } as int }
         int linesRemoved() { ops.count { it.type == LineDiff.Type.DELETE } as int }

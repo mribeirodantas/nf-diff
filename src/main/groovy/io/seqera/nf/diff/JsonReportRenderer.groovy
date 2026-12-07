@@ -141,6 +141,7 @@ class JsonReportRenderer {
                 linesAdded  : f.linesAdded(),
                 linesRemoved: f.linesRemoved(),
                 truncated   : f.truncated,
+                approximate : f.approximate,
                 diff        : unifiedDiff(f.ops),
         ] as Map<String,Object>
     }
@@ -202,6 +203,7 @@ class JsonReportRenderer {
             model.linesAdded   = f.linesAdded()
             model.linesRemoved = f.linesRemoved()
             model.truncated    = f.truncated
+            if( f.approximate ) model.approximate = true
             model.diff         = unifiedDiff(f.ops)
         }
         return model

@@ -304,6 +304,8 @@ class MarkdownReportRenderer {
                 sb << "**${cell(f.path)}** (+${f.linesAdded()} −${f.linesRemoved()}"
                 if( f.truncated )
                     sb << ', truncated'
+                if( f.approximate )
+                    sb << ', block diff'
                 sb << ")\n\n"
                 fencedDiff(sb, f.ops)
             }
@@ -344,6 +346,8 @@ class MarkdownReportRenderer {
             sb << "**${cell(f.path)}** (+${f.linesAdded()} −${f.linesRemoved()}"
             if( f.truncated )
                 sb << ', truncated'
+            if( f.approximate )
+                sb << ', block diff'
             sb << ")\n\n"
             fencedDiff(sb, f.ops)
         }
@@ -372,6 +376,8 @@ class MarkdownReportRenderer {
                 sb << "**${cell(f.name)}** (${f.kind.name().toLowerCase()}"
                 if( f.truncated )
                     sb << ', tailed'
+                if( f.approximate )
+                    sb << ', block diff'
                 sb << ")\n\n"
                 fencedDiff(sb, f.ops)
             }

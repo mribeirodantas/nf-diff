@@ -143,7 +143,9 @@ class LogComparator {
         final tailB = existsB ? readTail(fileB) : new Tail([], false)
         fd.truncatedA = tailA.truncated
         fd.truncatedB = tailB.truncated
-        fd.ops = LineDiff.diff(tailA.lines, tailB.lines)
+        final r = LineDiff.compute(tailA.lines, tailB.lines)
+        fd.ops = r.ops
+        fd.approximate = r.approximate
 
         if( !existsA )
             fd.kind = Kind.ADDED
