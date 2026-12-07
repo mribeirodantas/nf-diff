@@ -267,6 +267,23 @@ class RunLoaderTest extends Specification {
         loaded.tasks[0].matchKey() == 'FOO (1)'
     }
 
+    def 'an explicit lineage dir overrides the location an archived run recorded'() {
+        given:
+        def project = Files.createDirectories(tmp.resolve('project'))
+        def archiveDir = tmp.resolve('archive')
+        def lineage = Files.createDirectories(tmp.resolve('copied-lineage'))
+        def snap = new RunSnapshot(runName: 'archived_run', sessionId: UUID.randomUUID(), status: 'OK',
+                lineageLocation: '/gone/lineage')
+        new ArchiveStore(archiveDir).save(snap, false)
+
+        expect: 'the recorded location is kept without the flag'
+        new RunLoader(project).withArchiveDir(archiveDir).load('archived_run').lineageLocation == '/gone/lineage'
+
+        and: 'the flag replaces it'
+        new RunLoader(project).withArchiveDir(archiveDir).withLineageDir(lineage)
+                .load('archived_run').lineageLocation == lineage.toAbsolutePath().normalize().toString()
+    }
+
     def 'load surfaces the local error when neither history nor archive has the run'() {
         given:
         def project = Files.createDirectories(tmp.resolve('project2'))

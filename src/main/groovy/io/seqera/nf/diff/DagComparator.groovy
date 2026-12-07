@@ -84,15 +84,21 @@ class DagComparator {
         boolean anyWorkdir = false
         /** Number of tasks whose work directory was missing/unreadable. */
         int missingWorkdirs = 0
+        /**
+         * The run's {@code lineage.store.location} when it was set but could
+         * not be read (missing, or a remote store); null otherwise.
+         */
+        String unreadableLineage
     }
 
     /**
      * Reconstruct the process&#8594;process edges for a single run, preferring
-     * the authoritative lineage store under {@code projectDir} and falling back
+     * the authoritative lineage store (the run's {@code lineage.store.location},
+     * else {@code <projectDir>/.lineage}) and falling back
      * to work-dir symlink inference when no lineage store recorded this run.
      */
     RunGraph graphOf(RunSnapshot run, Path projectDir) {
-        final store = LineageStore.locate(projectDir)
+        final store = LineageStore.locate(projectDir, run.lineageLocation)
         if( store != null ) {
             final edges = store.edgesForSession(run.sessionId, run.runName)
             if( edges != null ) {
@@ -101,7 +107,13 @@ class DagComparator {
             }
             log.debug "nf-diff: lineage store present but held no wiring for '${run.runName}'; falling back to work-dir symlinks"
         }
-        return symlinkGraphOf(run)
+        final graph = symlinkGraphOf(run)
+        if( run.lineageLocation ) {
+            final root = LineageStore.resolveLocation(projectDir, run.lineageLocation)
+            if( root == null || !Files.isDirectory(root) )
+                graph.unreadableLineage = run.lineageLocation
+        }
+        return graph
     }
 
     /**

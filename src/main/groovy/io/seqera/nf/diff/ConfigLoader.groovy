@@ -68,6 +68,33 @@ class ConfigLoader {
      *         catch and record this as a note rather than fail the whole diff)
      */
     Map<String,String> resolve(String command, Path baseDir, String revision = null) {
+        return doResolve(command, baseDir, revision)
+    }
+
+    /**
+     * Resolved configs, keyed by command, absolute base dir and revision. Both
+     * the run loader (for {@code lineage.store.location}) and the Configuration
+     * layer need a run's config; this way it is built once per run.
+     */
+    private static final Map<String,Map<String,String>> CACHE =
+            new java.util.concurrent.ConcurrentHashMap<String,Map<String,String>>()
+
+    /**
+     * {@link #resolve}, memoised for the life of the process. A failure is not
+     * cached, so it is raised again on the next call.
+     */
+    static Map<String,String> resolveCached(String command, Path baseDir, String revision = null) {
+        final dir = (baseDir ?: Paths.get('.')).toAbsolutePath().normalize()
+        final key = "${command}\u0000${dir}\u0000${revision}".toString()
+        final hit = CACHE.get(key)
+        if( hit != null )
+            return hit
+        final resolved = Collections.unmodifiableMap(new ConfigLoader().doResolve(command, dir, revision))
+        CACHE.put(key, resolved)
+        return resolved
+    }
+
+    private Map<String,String> doResolve(String command, Path baseDir, String revision) {
         final dir = (baseDir ?: Paths.get('.')).toAbsolutePath().normalize()
         final profile = CommandParams.parse(command).get('-profile')
         final userConfigs = configFilesFrom(command, dir, ['-c', '-config'])

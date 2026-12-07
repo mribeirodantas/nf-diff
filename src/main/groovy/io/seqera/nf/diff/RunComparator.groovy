@@ -477,6 +477,18 @@ class RunComparator {
      * best-effort when inferred from work-dir symlinks.
      */
     private static String dagNote(DagComparator.RunGraph graphA, DagComparator.RunGraph graphB) {
+        final note = baseDagNote(graphA, graphB)
+        final unreadable = [['A', graphA], ['B', graphB]].findResults { List it ->
+            final loc = ((DagComparator.RunGraph) it[1]).unreadableLineage
+            loc ? "run ${it[0]}'s lineage store `${loc}` (`lineage.store.location`)".toString() : null
+        }
+        if( !unreadable )
+            return note
+        return (note + ' Could not read ' + unreadable.join(' or ') +
+                ': it is missing, or is a remote store, which nf-diff cannot read.').toString()
+    }
+
+    private static String baseDagNote(DagComparator.RunGraph graphA, DagComparator.RunGraph graphB) {
         final bothLineage = graphA.source == DagComparator.Source.LINEAGE &&
                 graphB.source == DagComparator.Source.LINEAGE
         if( bothLineage )
@@ -767,9 +779,8 @@ class RunComparator {
         Map<String,String> ca
         Map<String,String> cb
         try {
-            final loader = new ConfigLoader()
-            ca = loader.resolve(a.command, baseDirA, a.revisionId)
-            cb = loader.resolve(b.command, baseDirB, b.revisionId)
+            ca = ConfigLoader.resolveCached(a.command, baseDirA, a.revisionId)
+            cb = ConfigLoader.resolveCached(b.command, baseDirB, b.revisionId)
         }
         catch( Exception e ) {
             log.warn "nf-diff: could not resolve configuration: ${e.message}"

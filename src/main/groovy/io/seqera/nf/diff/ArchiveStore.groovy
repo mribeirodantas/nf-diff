@@ -240,6 +240,7 @@ class ArchiveStore {
                 containerEngine: s.containerEngine,
                 waveEnabled    : s.waveEnabled,
                 fusionEnabled  : s.fusionEnabled,
+                lineageLocation: s.lineageLocation,
                 tasks          : s.tasks.collect { TaskInfo t -> taskToMap(t) },
         ] as Map
     }
@@ -302,7 +303,8 @@ class ArchiveStore {
                 nextflowBuild  : m.get('nextflowBuild') as String,
                 containerEngine: m.get('containerEngine') as String,
                 waveEnabled    : m.get('waveEnabled') as Boolean,
-                fusionEnabled  : m.get('fusionEnabled') as Boolean )
+                fusionEnabled  : m.get('fusionEnabled') as Boolean,
+                lineageLocation: m.get('lineageLocation') as String )
         final rawTasks = (m.get('tasks') ?: []) as List
         snap.tasks = rawTasks.collect { Object o -> taskFromMap((Map) o) }
         return snap

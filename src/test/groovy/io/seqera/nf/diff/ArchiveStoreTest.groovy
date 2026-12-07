@@ -64,7 +64,8 @@ class ArchiveStoreTest extends Specification {
                 timestamp      : new Date(1_700_000_000_000L),
                 durationMillis : 1500L,
                 pipeline       : 'main.nf',
-                nextflowVersion: '25.04.0' )
+                nextflowVersion: '25.04.0',
+                lineageLocation: '/data/provenance/lineage' )
         snap.tasks = [task]
         return snap
     }
@@ -96,6 +97,7 @@ class ArchiveStoreTest extends Specification {
         loaded.durationMillis == 1500L
         loaded.pipeline == 'main.nf'
         loaded.nextflowVersion == '25.04.0'
+        loaded.lineageLocation == '/data/provenance/lineage'
         loaded.requestedId == 'happy_curie'
 
         and: 'the task and its display + raw values survive, so numeric comparisons still work'

@@ -92,7 +92,7 @@ nextflow plugin nf-diff:diff --last --diff-dag
 
 `nf-diff` uses one of two sources:
 
-- **Lineage store.** If the run has a `.lineage/` store (`lineage.enabled = true`), `nf-diff` reads it. It does not need the work directories.
+- **Lineage store.** If the run has a lineage store (`lineage.enabled = true`), `nf-diff` reads it. It does not need the work directories. It looks in the run's `lineage.store.location`, then in `.lineage/`. To read a store from somewhere else, for example a local copy of a remote store, pass `--lineage-dir`.
 - **Input symlinks.** If there is no lineage store, `nf-diff` reads the input symlinks in the task work directories. The work directories must still exist. If some were deleted, the result is incomplete.
 
 This layer is for information only. It never affects `--fail-on-change`.

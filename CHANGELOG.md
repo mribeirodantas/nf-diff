@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **`--lineage-dir`, `--lineage-dir-a` and `--lineage-dir-b`.** Point `nf-diff`
+  at the lineage store to read, for both runs or for one. The flag overrides
+  the run's `lineage.store.location` and the default `.lineage/`, so a store
+  that was moved, or copied down from remote storage, can still be used. The
+  directory must exist.
+
 ### Changed
 
 - **New look and logo.** The HTML report and the documentation site use the
@@ -73,6 +81,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   values and the fold change in words ("2.4× slower", "9.5× faster").
 ### Fixed
 
+- **A custom `lineage.store.location` is now honoured.** `nf-diff` only looked
+  for the lineage store in `<launchDir>/.lineage`, so a run that stored its
+  lineage elsewhere silently lost its authoritative process wiring and its
+  Environment fields (Nextflow version, container engine, Wave, Fusion). The
+  store is now found from the run's resolved config, including `-profile` and
+  `-c`, and archived runs record the absolute path. A configured store that is
+  missing, or on remote storage, is reported in the log and the wiring note.
 - **The GitHub Action no longer fails on pull requests from forks.** GitHub
   gives those runs a read-only token, so `comment-pr` could not post and the
   step failed even though the report was produced. The action now warns and

@@ -55,6 +55,11 @@ class RunSnapshot {
     Boolean waveEnabled
     Boolean fusionEnabled
 
+    // -- the run's lineage.store.location, when it set one (null = the default
+    //    <launchDir>/.lineage). Local runs read it from the resolved config;
+    //    archived runs carry the absolute path recorded at run time.
+    String lineageLocation
+
     // -- tasks (from CacheDB)
     List<TaskInfo> tasks = []
 
@@ -72,7 +77,8 @@ class RunSnapshot {
                 timestamp: timestamp, durationMillis: durationMillis,
                 pipeline: pipeline, pipelinePath: pipelinePath,
                 nextflowVersion: nextflowVersion, nextflowBuild: nextflowBuild,
-                containerEngine: containerEngine, waveEnabled: waveEnabled, fusionEnabled: fusionEnabled )
+                containerEngine: containerEngine, waveEnabled: waveEnabled, fusionEnabled: fusionEnabled,
+                lineageLocation: lineageLocation )
         copy.tasks = tasks.collect { TaskInfo t ->
             final to = t.process != null ? renames.get(t.process) : null
             return to != null ? t.renamedTo(to) : t

@@ -50,6 +50,18 @@ class RunLoader {
         this.nextflowDir = baseDir.resolve('.nextflow')
     }
 
+    /**
+     * Lineage store given on the command line ({@code --lineage-dir}). When
+     * set it replaces the location read from the run's config.
+     */
+    private Path lineageDir
+
+    /** Read the run's lineage from {@code dir} instead of its configured store; returns {@code this}. */
+    RunLoader withLineageDir(Path dir) {
+        this.lineageDir = dir
+        return this
+    }
+
     /** Point the archive fallback at a specific directory; returns {@code this}. */
     RunLoader withArchiveDir(Path dir) {
         if( dir != null )
@@ -80,7 +92,10 @@ class RunLoader {
             final store = new ArchiveStore(archiveDir)
             if( store.has(idOrName) ) {
                 log.debug "nf-diff: run '${idOrName}' not in local history; loading from archive ${archiveDir}"
-                return store.load(idOrName)
+                final snap = store.load(idOrName)
+                if( lineageDir != null )
+                    snap.lineageLocation = lineageDir.toAbsolutePath().normalize().toString()
+                return snap
             }
             throw localErr
         }
@@ -127,6 +142,9 @@ class RunLoader {
                 durationMillis: record.duration?.toMillis() )
 
         snapshot.tasks = loadTasks(record.sessionId, record.runName)
+        snapshot.lineageLocation = lineageDir != null
+                ? lineageDir.toAbsolutePath().normalize().toString()
+                : LineageStore.configuredLocation(record.command, nextflowDir.getParent(), record.revisionId)
         populateEnvironment(snapshot)
         // No lineage record: recover the Nextflow version from the rotated
         // .nextflow.log* files, which only cover the ten most recent runs.
@@ -162,13 +180,14 @@ class RunLoader {
 
     /**
      * Enrich {@code snapshot} with the Nextflow version and runtime environment
-     * from the run's {@code .lineage/} store, when one exists next to the
+     * from the run's lineage store: the configured {@code lineage.store.location}
+     * when the run set one, else the {@code .lineage/} next to the
      * {@code .nextflow/} directory. Best-effort: a missing store, a store without
      * a matching {@code WorkflowRun}, or any read error simply leaves the fields
      * null and the report omits the corresponding rows.
      */
     private void populateEnvironment(RunSnapshot snapshot) {
-        final store = LineageStore.locate(nextflowDir.getParent())
+        final store = LineageStore.locate(nextflowDir.getParent(), snapshot.lineageLocation)
         if( store == null )
             return
         final env = store.environmentForSession(snapshot.sessionId, snapshot.runName)

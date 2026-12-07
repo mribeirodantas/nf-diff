@@ -91,6 +91,81 @@ class LineageStoreTest extends Specification {
         LineageStore.locate(tmp) == null
     }
 
+    // --- locate() with a configured lineage.store.location ------------------
+
+    private Set<String> edgesFrom(LineageStore store, UUID sid) {
+        return edgeStrings(store.edgesForSession(sid))
+    }
+
+    /** A store holding the A -> B wiring for {@code sid}, at {@code dir}. */
+    private Path wiredStore(Path dir, UUID sid) {
+        Files.createDirectories(dir)
+        record(dir, 'hA', taskRun(sid.toString(), 'A'))
+        record(dir, 'hB', taskRun(sid.toString(), 'B', [[value: 'lid://hA/out.txt']]))
+        return dir
+    }
+
+    def 'locate resolves a relative configured location against the launch dir'() {
+        given:
+        def sid = UUID.randomUUID()
+        wiredStore(tmp.resolve('custom/lineage'), sid)
+
+        expect:
+        edgesFrom(LineageStore.locate(tmp, 'custom/lineage'), sid) == ['A->B'] as Set
+    }
+
+    def 'locate uses an absolute configured location as is'() {
+        given:
+        def sid = UUID.randomUUID()
+        def dir = wiredStore(tmp.resolve('elsewhere'), sid)
+        def launch = Files.createDirectories(tmp.resolve('launch'))
+
+        expect:
+        edgesFrom(LineageStore.locate(launch, dir.toString()), sid) == ['A->B'] as Set
+    }
+
+    def 'locate accepts a file:// URI as the configured location'() {
+        given:
+        def sid = UUID.randomUUID()
+        def dir = wiredStore(tmp.resolve('by-uri'), sid)
+
+        expect:
+        edgesFrom(LineageStore.locate(tmp, dir.toUri().toString()), sid) == ['A->B'] as Set
+    }
+
+    def 'locate prefers the configured location over a default .lineage'() {
+        given: 'a stale default store and the configured one'
+        def sid = UUID.randomUUID()
+        newStore()
+        wiredStore(tmp.resolve('custom'), sid)
+
+        expect:
+        edgesFrom(LineageStore.locate(tmp, 'custom'), sid) == ['A->B'] as Set
+    }
+
+    def 'locate falls back to the default store when the configured one is missing'() {
+        given:
+        newStore()
+
+        expect:
+        LineageStore.locate(tmp, 'does-not-exist') != null
+        LineageStore.locate(tmp.resolve('no-default'), 'does-not-exist') == null
+    }
+
+    def 'locate skips a remote configured location'() {
+        expect:
+        LineageStore.locate(tmp, 's3://bucket/lineage') == null
+        LineageStore.resolveLocation(tmp, 's3://bucket/lineage') == null
+    }
+
+    def 'resolveLocation treats a blank location as unset'() {
+        expect:
+        LineageStore.resolveLocation(tmp, value) == null
+
+        where:
+        value << [null, '', '   ']
+    }
+
     // --- edgesForSession(): null vs empty contract --------------------------
 
     def 'edgesForSession returns null for a null session id'() {
