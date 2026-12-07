@@ -50,7 +50,7 @@ export default defineConfig({
         },
         {
           label: 'Concepts',
-          items: ['concepts/layers', 'concepts/meaningful-changes', 'concepts/how-it-works'],
+          items: ['concepts/layers', 'concepts/meaningful-changes', 'concepts/how-it-works', 'concepts/limitations'],
         },
         {
           label: 'Development',

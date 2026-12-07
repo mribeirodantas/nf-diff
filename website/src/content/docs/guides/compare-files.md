@@ -171,3 +171,5 @@ To compare after you delete `work/`, use one of these:
 
 - **Central run archive in `complete` mode.** It keeps outputs and logs. Turn it on before the run. See [Central run archive](../run-archive/).
 - **Published results.** `--published-a` and `--published-b` read the published folders, not `work/`.
+
+Work directories on cloud storage (`s3://`, `gs://`, `az://`) are not supported. See [Limitations](../../concepts/limitations/).
