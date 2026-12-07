@@ -18,16 +18,31 @@
 # Prereqs: a `nextflow` binary on PATH, Docker running, and a local plugin repo
 # built from the repo root (`make dev-repo`). The image tags referenced in
 # nextflow.config are ordinary biocontainers/wave images — pulled on first use.
+#
+# The docs Gallery shows this report, so regenerate it for each release with
+# the published plugin instead of a local build:
+#
+#   NF_DIFF_VERSION=1.0.0 ./run-demo.sh
+#
+# That runs `nf-diff@<version>:diff` from the plugin registry, which needs
+# Nextflow 26.10 or later, and needs no `make dev-repo`.
 
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$HERE/../.." && pwd)"
 
-# Resolve the plugin by its bare id from the local dev repo.
-: "${NXF_PLUGINS_TEST_REPOSITORY:=file://$REPO_ROOT/build/plugin-repo/plugins.json}"
-export NXF_PLUGINS_TEST_REPOSITORY
-# Hermetic plugin home so the just-built plugin is always used.
+if [[ -n "${NF_DIFF_VERSION:-}" ]]; then
+  # A published release, from the plugin registry.
+  PLUGIN="nf-diff@${NF_DIFF_VERSION}:diff"
+  unset NXF_PLUGINS_TEST_REPOSITORY
+else
+  # The local build, resolved by its bare id from the dev repo.
+  PLUGIN="nf-diff:diff"
+  : "${NXF_PLUGINS_TEST_REPOSITORY:=file://$REPO_ROOT/build/plugin-repo/plugins.json}"
+  export NXF_PLUGINS_TEST_REPOSITORY
+fi
+# Hermetic plugin home so the chosen plugin is always the one used.
 export NXF_HOME="$REPO_ROOT/build/nxf-home-demo"
 
 cd "$HERE"
@@ -49,9 +64,9 @@ echo "demo: run B (changed)"
 nextflow run main.nf -profile changed || true
 
 echo "demo: rendering HTML report (all opt-in layers)"
-nextflow plugin nf-diff:diff --last --diff-outputs --diff-logs --diff-dag --output=report.html
+nextflow plugin "$PLUGIN" --last --diff-outputs --diff-logs --diff-dag --output=report.html
 
 echo "demo: rendering JSON report"
-nextflow plugin nf-diff:diff --last --diff-outputs --diff-logs --diff-dag --format=json --output=report.json
+nextflow plugin "$PLUGIN" --last --diff-outputs --diff-logs --diff-dag --format=json --output=report.json
 
 echo "demo: done — open $HERE/report.html"
