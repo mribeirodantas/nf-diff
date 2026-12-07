@@ -12,6 +12,7 @@ mkdirSync(destDir, { recursive: true });
 
 const files = [
   [join(repoRoot, 'examples', 'rich-report', 'report.html'), join(destDir, 'rich-report.html')],
+  [join(repoRoot, 'examples', 'rnavar-upgrade', 'report.html'), join(destDir, 'rnavar-upgrade.html')],
 ];
 
 for (const [src, dest] of files) {
