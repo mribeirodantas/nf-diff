@@ -115,6 +115,14 @@
 <td>Project directory for run A or run B. Each one falls back to <code dir="auto">--dir</code>. Cannot be used with <code dir="auto">--last</code>.</td>
 </tr>
 <tr>
+<td><code dir="auto">--lineage-dir=&lt;dir&gt;</code></td>
+<td>Nextflow lineage store to read for both runs. Overrides the run’s <code dir="auto">lineage.store.location</code>, which is otherwise read from its config, and the default <code dir="auto">.lineage/</code>. The directory must exist.</td>
+</tr>
+<tr>
+<td><code dir="auto">--lineage-dir-a=&lt;dir&gt;</code>, <code dir="auto">--lineage-dir-b=&lt;dir&gt;</code></td>
+<td>Lineage store for run A or run B. Each one falls back to <code dir="auto">--lineage-dir</code>.</td>
+</tr>
+<tr>
 <td><code dir="auto">--archive-dir=&lt;dir&gt;</code></td>
 <td>Central run archive to read when a run is not in the local history. Default: <code dir="auto">$NXF_HOME/nf-diff/archive</code>, or <code dir="auto">NXF_DIFF_ARCHIVE_DIR</code>. See <a href="../../guides/run-archive/">Central run archive</a>.</td>
 </tr>
