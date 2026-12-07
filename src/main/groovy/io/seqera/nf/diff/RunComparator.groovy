@@ -483,7 +483,23 @@ class RunComparator {
      * best-effort when inferred from work-dir symlinks.
      */
     private static String dagNote(DagComparator.RunGraph graphA, DagComparator.RunGraph graphB) {
-        final note = baseDagNote(graphA, graphB)
+        return truncationNote(graphA, graphB, unreadableNote(graphA, graphB, baseDagNote(graphA, graphB)))
+    }
+
+    /** Add a warning when a lineage store had more records than nf-diff reads. */
+    private static String truncationNote(DagComparator.RunGraph graphA, DagComparator.RunGraph graphB, String note) {
+        final runs = [['A', graphA], ['B', graphB]]
+                .findAll { List it -> ((DagComparator.RunGraph) it[1]).lineageTruncated }
+                .collect { List it -> "run ${it[0]}".toString() }
+        if( !runs )
+            return note
+        final cap = String.format(Locale.ROOT, '%,d', LineageStore.maxRecords)
+        final whose = runs.size() == 2 ? 'The lineage store of both runs has' : "The lineage store of ${runs[0]} has"
+        return (note + " **Incomplete:** ${whose} more than ${cap} records. nf-diff read only the first ${cap}, " +
+                'so some wiring may be missing.').toString()
+    }
+
+    private static String unreadableNote(DagComparator.RunGraph graphA, DagComparator.RunGraph graphB, String note) {
         final unreadable = [['A', graphA], ['B', graphB]].findResults { List it ->
             final loc = ((DagComparator.RunGraph) it[1]).unreadableLineage
             loc ? "run ${it[0]}'s lineage store `${loc}` (`lineage.store.location`)".toString() : null

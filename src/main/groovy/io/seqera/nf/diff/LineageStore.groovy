@@ -25,6 +25,7 @@ import java.nio.file.attribute.BasicFileAttributes
 
 import groovy.json.JsonSlurper
 import groovy.transform.CompileStatic
+import groovy.transform.PackageScope
 import groovy.util.logging.Slf4j
 import io.seqera.nf.diff.DiffResult.DagEdge
 
@@ -71,8 +72,19 @@ class LineageStore {
     /** The per-LID record filename Nextflow writes inside each entry directory. */
     private static final String RECORD_FILE = '.data.json'
 
-    /** Cap on files scanned so a huge/foreign store can never hang the diff. */
-    private static final int MAX_RECORDS = 200_000
+    /** Cap on record files read, so a huge or foreign store can never hang the diff. */
+    static final int MAX_RECORDS = 200_000
+
+    /** The cap in force; tests lower it. */
+    @PackageScope
+    static int maxRecords = MAX_RECORDS
+
+    /**
+     * Indexes already built, by store root. Both runs, and both the environment
+     * and the wiring lookups, usually read the same store, so it is walked and
+     * parsed once per nf-diff invocation.
+     */
+    private static final Map<Path,Index> INDEXES = Collections.synchronizedMap(new HashMap<Path,Index>())
 
     private final Path storeRoot
 
@@ -194,59 +206,33 @@ class LineageStore {
     RunEnv environmentForSession(UUID sessionId, String runName = null) {
         if( sessionId == null )
             return null
-
+        final idx = index()
+        if( idx.failed )
+            return null
         final session = sessionId.toString()
-        final slurper = new JsonSlurper()
-        int scanned = 0
         // Records lacking a runName match the session only as a fallback.
         Object fallbackMeta = null
-        try {
-            for( Path file : recordFiles() ) {
-                if( ++scanned > MAX_RECORDS ) {
-                    log.warn "nf-diff: lineage store under '${storeRoot}' exceeded ${MAX_RECORDS} records; stopping scan"
-                    break
-                }
-                final record = parse(slurper, file)
-                if( record == null || kindOf(record) != 'WorkflowRun' )
-                    continue
-                final spec = specOf(record)
-                if( asText(spec.get('sessionId')) != session )
-                    continue
-                final recName = asText(spec.get('runName'))
-                if( runName == null || recName == runName )
-                    return toRunEnv(spec.get('metadata'))
-                if( recName == null && fallbackMeta == null )
-                    fallbackMeta = spec.get('metadata')
-            }
-            if( fallbackMeta != null )
-                return toRunEnv(fallbackMeta)
+        for( WorkflowRunRecord wf : idx.workflowRuns ) {
+            if( wf.sessionId != session )
+                continue
+            if( runName == null || wf.runName == runName )
+                return toRunEnv(wf.metadata)
+            if( wf.runName == null && fallbackMeta == null )
+                fallbackMeta = wf.metadata
         }
-        catch( Exception e ) {
-            log.warn "nf-diff: failed to read lineage WorkflowRun for session ${session} under '${storeRoot}': ${e.message}"
-            return null
-        }
+        if( fallbackMeta != null )
+            return toRunEnv(fallbackMeta)
         log.debug "nf-diff: lineage store under '${storeRoot}' has no WorkflowRun record for session ${session}"
         return null
     }
 
-    /** LID hashes of the session's WorkflowRun records whose runName matches. */
-    private Set<String> workflowRunLids(UUID sessionId, String runName) {
-        final out = new LinkedHashSet<String>()
-        final slurper = new JsonSlurper()
-        try {
-            for( Path file : recordFiles() ) {
-                final record = parse(slurper, file)
-                if( record == null || kindOf(record) != 'WorkflowRun' )
-                    continue
-                final spec = specOf(record)
-                if( asText(spec.get('sessionId')) == sessionId.toString() && asText(spec.get('runName')) == runName )
-                    out << lidHash(file)
-            }
-        }
-        catch( Exception e ) {
-            log.debug "nf-diff: could not resolve WorkflowRun for run '${runName}': ${e.message}"
-        }
-        return out
+    /**
+     * True when the store holds more than {@link #MAX_RECORDS} records, so only
+     * the first ones were read and the wiring and environment of a run may be
+     * incomplete or missing.
+     */
+    boolean isTruncated() {
+        return index().truncated
     }
 
     /** Build a {@link RunEnv} from a {@code WorkflowRun.metadata} map, tolerating missing sub-objects. */
@@ -289,72 +275,156 @@ class LineageStore {
     Set<DagEdge> edgesForSession(UUID sessionId, String runName = null) {
         if( sessionId == null )
             return null
+        final idx = index()
+        if( idx.failed )
+            return null
 
         final session = sessionId.toString()
         // LID hashes of the WorkflowRun(s) named runName; null = no scoping.
-        final runLids = runName != null ? workflowRunLids(sessionId, runName) : null
-
-        // Pass 1: index every TaskRun for this session by its LID hash -> process.
-        final taskHashToProcess = new LinkedHashMap<String,String>()
-        // Retain each TaskRun's parsed record so pass 2 can read its inputs
-        // without re-parsing the file.
-        final taskRecords = new ArrayList<Map<String,Object>>()
-
-        final slurper = new JsonSlurper()
-        int scanned = 0
-        try {
-            final iterator = recordFiles()
-            for( Path file : iterator ) {
-                if( ++scanned > MAX_RECORDS ) {
-                    log.warn "nf-diff: lineage store under '${storeRoot}' exceeded ${MAX_RECORDS} records; stopping scan"
-                    break
-                }
-                final record = parse(slurper, file)
-                if( record == null )
-                    continue
-                if( kindOf(record) != 'TaskRun' )
-                    continue
-                final spec = specOf(record)
-                if( asText(spec.get('sessionId')) != session )
-                    continue
-                if( runLids ) {
-                    final owner = lidHashOf(asText(spec.get('workflowRun')))
-                    if( owner != null && !runLids.contains(owner) )
-                        continue
-                }
-                final hash = lidHash(file)
-                final process = processName(asText(spec.get('name')))
-                if( hash != null && process != null ) {
-                    taskHashToProcess.put(hash, process)
-                    taskRecords.add(record)
-                }
-            }
-        }
-        catch( Exception e ) {
-            log.warn "nf-diff: failed to read lineage store under '${storeRoot}': ${e.message}"
-            return null
+        Set<String> runLids = null
+        if( runName != null ) {
+            runLids = new HashSet<String>()
+            for( WorkflowRunRecord wf : idx.workflowRuns )
+                if( wf.sessionId == session && wf.runName == runName && wf.lid != null )
+                    runLids << wf.lid
         }
 
-        if( taskRecords.isEmpty() ) {
+        // Pass 1: this run's tasks, by LID hash -> process.
+        final taskHashToProcess = new HashMap<String,String>()
+        final tasks = new ArrayList<TaskRunRecord>()
+        for( TaskRunRecord t : idx.taskRuns ) {
+            if( t.sessionId != session )
+                continue
+            if( runLids && t.owner != null && !runLids.contains(t.owner) )
+                continue
+            taskHashToProcess.put(t.lid, t.process)
+            tasks << t
+        }
+        if( tasks.isEmpty() ) {
             log.debug "nf-diff: lineage store under '${storeRoot}' has no TaskRun records for session ${session}"
             return null
         }
 
-        // Pass 2: for each consumer TaskRun, resolve its input LIDs back to the
-        // producing task's process and record a producer -> consumer edge.
+        // Pass 2: resolve each task's input LIDs back to the producing task's
+        // process, and record a producer -> consumer edge.
         final edges = new LinkedHashSet<DagEdge>()
-        taskRecords.each { Map<String,Object> record ->
-            final spec = specOf(record)
-            final consumer = processName(asText(spec.get('name')))
-            if( consumer == null )
-                return
-            inputLidHashes(spec.get('input')).each { String producerHash ->
+        for( TaskRunRecord t : tasks ) {
+            for( String producerHash : t.inputs ) {
                 final producer = taskHashToProcess.get(producerHash)
                 if( producer != null )
-                    edges << new DagEdge(from: producer, to: consumer)
+                    edges << new DagEdge(from: producer, to: t.process)
             }
         }
         return edges
+    }
+
+    /** What the index keeps of a {@code WorkflowRun} record. */
+    @CompileStatic
+    private static class WorkflowRunRecord {
+        String lid
+        String sessionId
+        String runName
+        Object metadata
+    }
+
+    /** What the index keeps of a {@code TaskRun} record. */
+    @CompileStatic
+    private static class TaskRunRecord {
+        String lid
+        String sessionId
+        /** LID hash of the WorkflowRun that owns the task, when recorded. */
+        String owner
+        String process
+        Set<String> inputs
+    }
+
+    /** The store's WorkflowRun and TaskRun records, read in one walk. */
+    @CompileStatic
+    private static class Index {
+        final List<WorkflowRunRecord> workflowRuns = new ArrayList<>()
+        final List<TaskRunRecord> taskRuns = new ArrayList<>()
+        boolean truncated
+        boolean failed
+    }
+
+    /** Forget every built index. For tests that change a store after reading it. */
+    @PackageScope
+    static void clearIndexCache() {
+        INDEXES.clear()
+    }
+
+    private Index index() {
+        synchronized( INDEXES ) {
+            Index idx = INDEXES.get(storeRoot)
+            if( idx == null ) {
+                idx = buildIndex()
+                INDEXES.put(storeRoot, idx)
+            }
+            return idx
+        }
+    }
+
+    private Index buildIndex() {
+        final idx = new Index()
+        final slurper = new JsonSlurper()
+        final cap = maxRecords
+        int scanned = 0
+        try {
+            Files.walkFileTree(storeRoot, new SimpleFileVisitor<Path>() {
+                @Override
+                FileVisitResult visitFile(Path file, BasicFileAttributes attrs) {
+                    if( file.getFileName()?.toString() != RECORD_FILE )
+                        return FileVisitResult.CONTINUE
+                    if( ++scanned > cap ) {
+                        idx.truncated = true
+                        return FileVisitResult.TERMINATE
+                    }
+                    addRecord(idx, file, parse(slurper, file))
+                    return FileVisitResult.CONTINUE
+                }
+
+                @Override
+                FileVisitResult visitFileFailed(Path file, IOException exc) {
+                    log.debug "nf-diff: could not read lineage record '${file}': ${exc.message}"
+                    return FileVisitResult.CONTINUE
+                }
+            })
+        }
+        catch( Exception e ) {
+            log.warn "nf-diff: failed to read lineage store under '${storeRoot}': ${e.message}"
+            idx.failed = true
+            return idx
+        }
+        if( idx.truncated )
+            log.warn "nf-diff: lineage store under '${storeRoot}' has more than ${cap} records; read only the first ${cap}"
+        return idx
+    }
+
+    private void addRecord(Index idx, Path file, Map<String,Object> record) {
+        if( record == null )
+            return
+        final kind = kindOf(record)
+        if( kind == 'WorkflowRun' ) {
+            final spec = specOf(record)
+            idx.workflowRuns << new WorkflowRunRecord(
+                    lid: lidHash(file),
+                    sessionId: asText(spec.get('sessionId')),
+                    runName: asText(spec.get('runName')),
+                    metadata: spec.get('metadata'))
+        }
+        else if( kind == 'TaskRun' ) {
+            final spec = specOf(record)
+            final hash = lidHash(file)
+            final process = processName(asText(spec.get('name')))
+            if( hash == null || process == null )
+                return
+            idx.taskRuns << new TaskRunRecord(
+                    lid: hash,
+                    sessionId: asText(spec.get('sessionId')),
+                    owner: lidHashOf(asText(spec.get('workflowRun'))),
+                    process: process,
+                    inputs: inputLidHashes(spec.get('input')))
+        }
     }
 
     /**
@@ -421,26 +491,6 @@ class LineageStore {
             return null
         final trimmed = taskName.replaceFirst(/\s*\(.*\)\s*$/, '').trim()
         return trimmed ?: taskName.trim()
-    }
-
-    /** All {@code .data.json} record files under the store root. */
-    private List<Path> recordFiles() {
-        final files = new ArrayList<Path>()
-        Files.walkFileTree(storeRoot, new SimpleFileVisitor<Path>() {
-            @Override
-            FileVisitResult visitFile(Path file, BasicFileAttributes attrs) {
-                if( file.getFileName()?.toString() == RECORD_FILE )
-                    files.add(file)
-                return FileVisitResult.CONTINUE
-            }
-
-            @Override
-            FileVisitResult visitFileFailed(Path file, IOException exc) {
-                log.debug "nf-diff: could not read lineage record '${file}': ${exc.message}"
-                return FileVisitResult.CONTINUE
-            }
-        })
-        return files
     }
 
     @SuppressWarnings('unchecked')

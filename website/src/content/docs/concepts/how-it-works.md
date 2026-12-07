@@ -203,6 +203,8 @@ Only with `--diff-dag`. `DagComparator` rebuilds each run's process-to-process g
 
 This is the provenance that Nextflow saved. It needs no work directories, and it is complete.
 
+`nf-diff` reads the store once for both runs, and reads at most 200,000 records. If a store has more, the layer's note says that the wiring may be incomplete.
+
 **Without a lineage store.** `symlinkGraphOf` walks each task's staged input symlinks.
 
 - A link into a different task's work directory is an edge. `nf-diff` walks up the parent folders, so a link into a nested output folder still points to its producer.

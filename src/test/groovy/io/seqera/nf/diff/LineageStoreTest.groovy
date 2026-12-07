@@ -37,6 +37,11 @@ class LineageStoreTest extends Specification {
     @TempDir
     Path tmp
 
+    def cleanup() {
+        LineageStore.maxRecords = LineageStore.MAX_RECORDS
+        LineageStore.clearIndexCache()
+    }
+
     /** Create the default {@code .lineage} store dir under {@code tmp}. */
     private Path newStore() {
         return Files.createDirectories(tmp.resolve(LineageStore.DEFAULT_DIR))
@@ -164,6 +169,60 @@ class LineageStoreTest extends Specification {
 
         where:
         value << [null, '', '   ']
+    }
+
+    // --- one index per store, and the record cap ------------------------------
+
+    def 'the store is read once, and both lookups use that read'() {
+        given:
+        def store = newStore()
+        def sid = UUID.randomUUID().toString()
+        record(store, 'wf1', [type: 'WorkflowRun', sessionId: sid, runName: 'r1',
+                metadata: [nextflow: [version: '26.10.0']]])
+        record(store, 'hA', taskRun(sid, 'A'))
+
+        when: 'the first lookup builds the index'
+        def first = LineageStore.locate(tmp).edgesForSession(UUID.fromString(sid))
+
+        and: 'a record written afterwards'
+        record(store, 'hB', taskRun(sid, 'B', [[type: 'path', value: 'lid://hA/out']]))
+
+        then: 'is not seen by a second store object over the same directory'
+        first == [] as Set
+        LineageStore.locate(tmp).edgesForSession(UUID.fromString(sid)) == [] as Set
+        LineageStore.locate(tmp).environmentForSession(UUID.fromString(sid), 'r1').nextflowVersion == '26.10.0'
+
+        when: 'the cache is cleared'
+        LineageStore.clearIndexCache()
+
+        then:
+        edgeStrings(LineageStore.locate(tmp).edgesForSession(UUID.fromString(sid))) == ['A->B'] as Set
+    }
+
+    def 'a store with more records than the cap is read in part, and says so'() {
+        given:
+        LineageStore.maxRecords = 2
+        def store = newStore()
+        def sid = UUID.randomUUID().toString()
+        ['h1', 'h2', 'h3'].each { record(store, it, taskRun(sid, "P_${it}")) }
+
+        when:
+        def lineage = LineageStore.locate(tmp)
+        def edges = lineage.edgesForSession(UUID.fromString(sid))
+
+        then:
+        lineage.truncated
+        edges != null
+    }
+
+    def 'a store within the cap is not truncated'() {
+        given:
+        def store = newStore()
+        def sid = UUID.randomUUID().toString()
+        record(store, 'h1', taskRun(sid, 'A'))
+
+        expect:
+        !LineageStore.locate(tmp).truncated
     }
 
     // --- edgesForSession(): null vs empty contract --------------------------
