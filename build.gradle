@@ -22,6 +22,21 @@ nextflowPlugin {
     ]
 }
 
+// Nextflow 26.10 moved the CLI (nextflow.cli.Launcher, CmdRun, CliOptions and
+// nextflow.config.ConfigCmdAdapter) out of io.nextflow:nextflow into a separate
+// nf-cli-v1 module. The Nextflow runtime still ships those classes, but the
+// Gradle plugin only puts io.nextflow:nextflow on the classpath, so building
+// against 26.10+ needs nf-cli-v1 too. It is compileOnly because the runtime
+// provides it; older lines don't publish the module and don't need it.
+def nfVersion = nextflowPlugin.nextflowVersion as String
+def nfLine = nfVersion.tokenize('.-').take(2).collect { it as int }
+if( nfLine[0] > 26 || (nfLine[0] == 26 && nfLine[1] >= 10) ) {
+    dependencies {
+        compileOnly "io.nextflow:nf-cli-v1:${nfVersion}"
+        testImplementation "io.nextflow:nf-cli-v1:${nfVersion}"
+    }
+}
+
 // Stamp the plugin version into a resource so reports can show it.
 processResources {
     inputs.property 'version', project.version
