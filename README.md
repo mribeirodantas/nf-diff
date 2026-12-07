@@ -102,7 +102,7 @@ The full documentation is published at **[mribeirodantas.github.io/nf-diff](http
 - **[Guides](https://mribeirodantas.github.io/nf-diff/latest/guides/choose-runs/)**: choose runs, compare files, and the central run archive.
 - **[Continuous integration](https://mribeirodantas.github.io/nf-diff/latest/ci/overview/)**: the GitHub Action and workflow patterns.
 - **[Reference](https://mribeirodantas.github.io/nf-diff/latest/reference/cli/)**: every CLI option, report formats, and Action inputs and outputs.
-- **[Concepts](https://mribeirodantas.github.io/nf-diff/latest/concepts/layers/)**: comparison layers, meaningful changes, and how it works.
+- **[Concepts](https://mribeirodantas.github.io/nf-diff/latest/concepts/layers/)**: comparison layers, meaningful changes, how it works, and [limitations](https://mribeirodantas.github.io/nf-diff/latest/concepts/limitations/).
 - **[Development](https://mribeirodantas.github.io/nf-diff/latest/development/build/)**: build, test, and release.
 
 ## License
