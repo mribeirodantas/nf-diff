@@ -56,6 +56,12 @@ class CompareOptions {
     /** Per-run project directory for run B; falls back to {@link #baseDir} when null. */
     Path baseDirB = null
 
+    /** Config file used in place of run A's {@code nextflow.config} ({@code --config-a}); null = the one on disk. */
+    Path configFileA = null
+
+    /** Config file used in place of run B's {@code nextflow.config} ({@code --config-b}); null = the one on disk. */
+    Path configFileB = null
+
     /** Percentage change beyond which a task metric is flagged as a regression. */
     double perfThreshold = RunComparator.DEFAULT_PERF_THRESHOLD
 

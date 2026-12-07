@@ -162,6 +162,10 @@ class RunComparator {
     /** Effective project directory for run B (falls back to {@link #baseDir}). */
     private final Path baseDirB
 
+    /** Per-run replacement for {@code nextflow.config}, or null. */
+    private final Path configFileA
+    private final Path configFileB
+
     /** True when run A and run B resolve config/params from different directories. */
     private final boolean crossProject
 
@@ -220,6 +224,8 @@ class RunComparator {
         this.baseDir = opts.baseDir
         this.baseDirA = opts.baseDirA ?: opts.baseDir
         this.baseDirB = opts.baseDirB ?: opts.baseDir
+        this.configFileA = opts.configFileA
+        this.configFileB = opts.configFileB
         this.crossProject = norm(this.baseDirA) != norm(this.baseDirB)
         this.perfThreshold = opts.perfThreshold
         this.diffOutputs = opts.diffOutputs
@@ -779,8 +785,8 @@ class RunComparator {
         Map<String,String> ca
         Map<String,String> cb
         try {
-            ca = ConfigLoader.resolveCached(a.command, baseDirA, a.revisionId)
-            cb = ConfigLoader.resolveCached(b.command, baseDirB, b.revisionId)
+            ca = ConfigLoader.resolveCached(a.command, baseDirA, a.revisionId, configFileA)
+            cb = ConfigLoader.resolveCached(b.command, baseDirB, b.revisionId, configFileB)
         }
         catch( Exception e ) {
             log.warn "nf-diff: could not resolve configuration: ${e.message}"
@@ -814,6 +820,20 @@ class RunComparator {
         }
         if( revNotes )
             result.configNote = result.configNote + ' ' + revNotes.join('; ') + '.'
+
+        final replaced = [['A', configFileA], ['B', configFileB]].findResults { List it ->
+            it[1] != null ? "run ${it[0]} used `${it[1]}`".toString() : null
+        }
+        if( replaced )
+            result.configNote = result.configNote + ' In place of `nextflow.config`, ' + replaced.join(' and ') + '.'
+
+        final missing = [['A', a.command, baseDirA], ['B', b.command, baseDirB]].findResults { List it ->
+            final files = ConfigLoader.missingConfigFiles((String) it[1], (Path) it[2])
+            files ? "run ${it[0]}'s ${files.collect { String f -> "`${f}`" }.join(', ')}".toString() : null
+        }
+        if( missing )
+            result.configNote = result.configNote + ' These config files from the launch command no longer exist, ' +
+                    'so they were left out: ' + missing.join('; ') + '.'
 
         result.configProvenance = computeConfigProvenance(a, b)
     }

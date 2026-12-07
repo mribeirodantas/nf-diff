@@ -67,6 +67,53 @@ class ConfigLoaderTest extends Specification {
         LineageStore.configuredLocation('nextflow run main.nf -profile custom', projectDir, null) == 'my-lineage'
     }
 
+    def 'a replacement config is used in place of nextflow.config'() {
+        given: 'the project config, a replacement for it, and a -c file'
+        writeConfig('''
+            process.cpus = 1
+            docker.enabled = true
+        '''.stripIndent())
+        def replacement = projectDir.resolve('moved.config')
+        Files.write(replacement, '''
+            process.cpus = 4
+            profiles { big { process.cpus = 32 } }
+        '''.stripIndent().getBytes('UTF-8'))
+        Files.write(projectDir.resolve('extra.config'), "process.memory = '2 GB'\n".getBytes('UTF-8'))
+
+        when:
+        def cfg = loader.resolve('nextflow run main.nf -c extra.config', projectDir, null, replacement)
+        def big = loader.resolve('nextflow run main.nf -profile big', projectDir, null, replacement)
+
+        then: 'the replacement wins, the original is not read, and -c still applies on top'
+        cfg['process.cpus'] == '4'
+        !cfg.containsKey('docker.enabled')
+        cfg['process.memory'] == '2 GB'
+
+        and: 'profiles defined in the replacement are honoured'
+        big['process.cpus'] == '32'
+    }
+
+    def 'a replacement config is ignored for a run launched with -C'() {
+        given:
+        Files.write(projectDir.resolve('only.config'), 'process.cpus = 7\n'.getBytes('UTF-8'))
+        def replacement = projectDir.resolve('moved.config')
+        Files.write(replacement, 'process.cpus = 4\n'.getBytes('UTF-8'))
+
+        expect:
+        loader.resolve('nextflow run main.nf -C only.config', projectDir, null, replacement)['process.cpus'] == '7'
+    }
+
+    def 'missingConfigFiles lists -c and -C files that no longer exist'() {
+        given:
+        Files.write(projectDir.resolve('here.config'), 'x = 1\n'.getBytes('UTF-8'))
+
+        expect:
+        ConfigLoader.missingConfigFiles('nextflow run main.nf -c here.config -c gone.config -C=/no/such.config', projectDir) ==
+                ['gone.config', '/no/such.config']
+        ConfigLoader.missingConfigFiles('nextflow run main.nf', projectDir) == []
+        ConfigLoader.missingConfigFiles(null, projectDir) == []
+    }
+
     def 'applies the selected profile'() {
         given:
         writeConfig('''

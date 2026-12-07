@@ -163,6 +163,63 @@ class DiffCommandTest extends Specification {
         '--lineage-dir-b' | 'missing'
     }
 
+    def 'cache-dir, config and log flags are parsed for both runs and per run'() {
+        given:
+        def cache = Files.createDirectories(tmp.resolve('cache'))
+        def cacheB = Files.createDirectories(tmp.resolve('cacheB'))
+        def cfg = Files.write(tmp.resolve('n.config'), 'x = 1'.bytes)
+        def cfgA = Files.write(tmp.resolve('a.config'), 'x = 1'.bytes)
+        def log = Files.write(tmp.resolve('run.log'), 'x'.bytes)
+        def logB = Files.write(tmp.resolve('b.log'), 'x'.bytes)
+
+        when:
+        def cmd = parse(['runA', 'runB', "--cache-dir=${cache}".toString(), '--cache-dir-b', cacheB.toString(),
+                         "--config=${cfg}".toString(), "--config-a=${cfgA}".toString(),
+                         '--log', log.toString(), "--log-b=${logB}".toString()])
+
+        then:
+        cmd.cacheDir == cache && cmd.cacheDirA == null && cmd.cacheDirB == cacheB
+        cmd.configFile == cfg && cmd.configFileA == cfgA && cmd.configFileB == null
+        cmd.logFile == log && cmd.logFileA == null && cmd.logFileB == logB
+    }
+
+    def 'a missing cache-dir, config or log path is rejected'() {
+        when:
+        parse(['runA', 'runB', "${flag}=${tmp.resolve('missing')}".toString()])
+
+        then:
+        def e = thrown(DiffCommand.UsageException)
+        e.message.startsWith(flag)
+
+        where:
+        flag << ['--cache-dir', '--cache-dir-a', '--cache-dir-b', '--config', '--config-a', '--config-b',
+                 '--log', '--log-a', '--log-b']
+    }
+
+    def 'config and log must be files, not directories'() {
+        when:
+        parse(['runA', 'runB', "${flag}=${tmp}".toString()])
+
+        then:
+        thrown(DiffCommand.UsageException)
+
+        where:
+        flag << ['--config', '--log']
+    }
+
+    def '--last cannot be combined with differing per-run cache folders'() {
+        given:
+        def a = Files.createDirectories(tmp.resolve('ca'))
+        def b = Files.createDirectories(tmp.resolve('cb'))
+
+        when:
+        new DiffCommand().run(['--last', "--cache-dir-a=${a}".toString(), "--cache-dir-b=${b}".toString()])
+
+        then:
+        def e = thrown(DiffCommand.UsageException)
+        e.message.contains('--cache-dir-a/--cache-dir-b')
+    }
+
     def 'the space-separated --format form is also accepted'() {
         expect:
         parse(['runA', 'runB', '--format', 'json']).format == 'json'

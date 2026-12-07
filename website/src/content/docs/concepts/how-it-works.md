@@ -14,7 +14,7 @@ This page names the classes that do each step, for contributors.
 
 ## 1. Resolve the run
 
-`RunLoader` finds the run name or session-id prefix in `.nextflow/history`. It uses Nextflow's `HistoryFile`.
+`RunLoader` finds the run name or session-id prefix in `.nextflow/history`. It uses Nextflow's `HistoryFile`. The `.nextflow` folder is `--cache-dir` when given, else `$NXF_CACHE_DIR`, else `.nextflow` in the project directory.
 
 It reads the run-level metadata:
 
@@ -84,6 +84,8 @@ Then it flattens the config to dotted keys and compares the two runs. The `param
 
 :::note
 Nextflow does not save the merged config in its history or cache. `nf-diff` resolves the config from the project's config files *as they are now*. The result is authoritative for differences from `-profile` and `-c`. It is not an exact copy of the config at launch time. The report says this.
+
+If `nextflow.config` moved or changed, pass `--config` to use another file in its place. A `-c` file from the launch command that no longer exists is left out, and the report names it.
 :::
 
 ### Processes

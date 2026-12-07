@@ -63,6 +63,40 @@ Nov-25 18:18:36.650 [main] DEBUG nextflow.cli.CmdRun -
         info.build == '5934'
     }
 
+    def 'reads a log written under another name, with its rotated copies'() {
+        given: 'a -log custom.log run, rotated once'
+        def logs = Files.createDirectories(dir.resolve('logs'))
+        Files.writeString(logs.resolve('custom.log'), header(SID_B, 'gloomy_sammet', '25.10.0', '10289'))
+        Files.writeString(logs.resolve('custom.log.1'), header(SID_A, 'cranky_ride', '24.10.4', '5934'))
+        writeLog('.nextflow.log', header(SID_A, 'cranky_ride', '99.0.0', '1'))
+
+        when:
+        def reader = NextflowLogReader.forLogFile(logs.resolve('custom.log'))
+
+        then: 'only custom.log and its rotations are read, not .nextflow.log'
+        reader.versionFor(SID_A, 'cranky_ride').version == '24.10.4'
+        reader.versionFor(SID_B, 'gloomy_sammet').version == '25.10.0'
+    }
+
+    def 'logFileFor picks the flag, then -log, then NXF_LOG_FILE, then .nextflow.log'() {
+        given:
+        def flag = dir.resolve('flag.log')
+
+        expect: 'the --log flag wins over everything'
+        NextflowLogReader.logFileFor('nextflow -log run.log run main.nf', dir, flag, [NXF_LOG_FILE: 'env.log']) == flag
+
+        and: 'then the -log recorded in the launch command, resolved against the launch dir'
+        NextflowLogReader.logFileFor('nextflow -log logs/run.log run main.nf', dir, null, [NXF_LOG_FILE: 'env.log']) ==
+                dir.resolve('logs/run.log').toAbsolutePath().normalize()
+
+        and: 'then NXF_LOG_FILE'
+        NextflowLogReader.logFileFor('nextflow run main.nf', dir, null, [NXF_LOG_FILE: '/var/log/nf.log']) ==
+                java.nio.file.Paths.get('/var/log/nf.log')
+
+        and: 'then the default'
+        NextflowLogReader.logFileFor('nextflow run main.nf', dir, null, [:]) == dir.resolve('.nextflow.log')
+    }
+
     def 'a resumed run is told apart from the original by its run name'() {
         given: 'same session, different run names and versions'
         writeLog('.nextflow.log', header(SID_A, 'resumed_run', '25.10.0', '10289'))

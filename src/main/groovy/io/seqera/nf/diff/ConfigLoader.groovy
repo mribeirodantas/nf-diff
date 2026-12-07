@@ -67,8 +67,8 @@ class ConfigLoader {
      * @throws Exception if the config files cannot be parsed (callers should
      *         catch and record this as a note rather than fail the whole diff)
      */
-    Map<String,String> resolve(String command, Path baseDir, String revision = null) {
-        return doResolve(command, baseDir, revision)
+    Map<String,String> resolve(String command, Path baseDir, String revision = null, Path configFile = null) {
+        return doResolve(command, baseDir, revision, configFile)
     }
 
     /**
@@ -83,28 +83,41 @@ class ConfigLoader {
      * {@link #resolve}, memoised for the life of the process. A failure is not
      * cached, so it is raised again on the next call.
      */
-    static Map<String,String> resolveCached(String command, Path baseDir, String revision = null) {
+    static Map<String,String> resolveCached(String command, Path baseDir, String revision = null, Path configFile = null) {
         final dir = (baseDir ?: Paths.get('.')).toAbsolutePath().normalize()
-        final key = "${command}\u0000${dir}\u0000${revision}".toString()
+        final cfg = configFile?.toAbsolutePath()?.normalize()
+        final key = "${command}\u0000${dir}\u0000${revision}\u0000${cfg}".toString()
         final hit = CACHE.get(key)
         if( hit != null )
             return hit
-        final resolved = Collections.unmodifiableMap(new ConfigLoader().doResolve(command, dir, revision))
+        final resolved = Collections.unmodifiableMap(new ConfigLoader().doResolve(command, dir, revision, cfg))
         CACHE.put(key, resolved)
         return resolved
     }
 
-    private Map<String,String> doResolve(String command, Path baseDir, String revision) {
+    private Map<String,String> doResolve(String command, Path baseDir, String revision, Path configFile) {
         final dir = (baseDir ?: Paths.get('.')).toAbsolutePath().normalize()
         final profile = CommandParams.parse(command).get('-profile')
-        final userConfigs = configFilesFrom(command, dir, ['-c', '-config'])
+        List<Path> userConfigs = configFilesFrom(command, dir, ['-c', '-config'])
         final replaceConfigs = configFilesFrom(command, dir, ['-C'])
         final projectDir = assetDir(command, dir, revision) ?: dir
         log.debug "nf-diff: resolving config for '${CommandParams.projectName(command)}' (revision '${revision}') from ${projectDir}"
 
         final cliOpts = new CliOptions()
-        if( replaceConfigs )
+        if( replaceConfigs ) {
             cliOpts.config = replaceConfigs.collect { Path p -> p.toString() }
+            if( configFile != null )
+                log.warn "nf-diff: the run used -C, so it never read nextflow.config; ignoring --config ${configFile}"
+        }
+        else if( configFile != null ) {
+            // Use configFile in place of the launch directory's nextflow.config.
+            // ConfigBuilder has no hook to swap one file, so hand it the full
+            // list Nextflow would have read, in Nextflow's order: the home
+            // config, the pipeline's own nextflow.config (remote pipelines),
+            // the replacement, then the run's -c files.
+            cliOpts.config = replacementConfigList(projectDir, dir, configFile, userConfigs).collect { Path p -> p.toString() }
+            userConfigs = []
+        }
 
         final params = cliParams(command, dir)
         final run = new CmdRun()
@@ -125,6 +138,47 @@ class ConfigLoader {
         final out = new TreeMap<String,String>()
         flatten('', resolved, out)
         return out
+    }
+
+    /**
+     * The config files Nextflow reads for a run, with {@code configFile} in
+     * place of {@code <launchDir>/nextflow.config}.
+     */
+    static List<Path> replacementConfigList(Path projectDir, Path launchDir, Path configFile, List<Path> userConfigs) {
+        final out = new ArrayList<Path>()
+        final home = homeDir().resolve('config')
+        if( Files.isReadable(home) )
+            out << home
+        if( projectDir != launchDir ) {
+            final pipelineConfig = projectDir.resolve('nextflow.config')
+            if( Files.isReadable(pipelineConfig) )
+                out << pipelineConfig
+        }
+        out << configFile
+        out.addAll(userConfigs)
+        return out
+    }
+
+    /** Nextflow's home folder: {@code NXF_HOME}, else {@code ~/.nextflow}. */
+    private static Path homeDir() {
+        final home = System.getenv('NXF_HOME')
+        return home ? Paths.get(home) : Paths.get(System.getProperty('user.home'), '.nextflow')
+    }
+
+    /**
+     * The {@code -c}/{@code -C} config files named in a launch command that no
+     * longer exist (relative paths resolved against {@code baseDir}), as they
+     * were written in the command. The Configuration layer leaves them out, so
+     * it names them in its note.
+     */
+    static List<String> missingConfigFiles(String command, Path baseDir) {
+        final dir = (baseDir ?: Paths.get('.')).toAbsolutePath().normalize()
+        return configArgs(command, ['-c', '-config', '-C']).findAll { String v -> !Files.isReadable(resolveAgainst(v, dir)) }
+    }
+
+    private static Path resolveAgainst(String value, Path baseDir) {
+        final p = Paths.get(value)
+        return p.isAbsolute() ? p : baseDir.resolve(p)
     }
 
     /** Introduced in Nextflow 26.10, which moved the CLI-facing ConfigBuilder API onto it. */
@@ -213,6 +267,19 @@ class ConfigLoader {
      */
     private static List<Path> configFilesFrom(String command, Path baseDir, List<String> flags) {
         final paths = new ArrayList<Path>()
+        for( String value : configArgs(command, flags) ) {
+            final resolved = resolveAgainst(value, baseDir)
+            if( Files.isReadable(resolved) )
+                paths.add(resolved)
+            else
+                log.debug "nf-diff: config file '${value}' (resolved: ${resolved}) not readable; skipping"
+        }
+        return paths
+    }
+
+    /** The values of every {@code flags} option in a launch command, in order. */
+    private static List<String> configArgs(String command, List<String> flags) {
+        final values = new ArrayList<String>()
         final tokens = CommandParams.tokenize(command)
         int i = 0
         while( i < tokens.size() ) {
@@ -233,17 +300,11 @@ class ConfigLoader {
                 if( flag )
                     value = tok.substring(flag.length() + 1)
             }
-            if( value ) {
-                final p = Paths.get(value)
-                final resolved = p.isAbsolute() ? p : baseDir.resolve(p)
-                if( Files.isReadable(resolved) )
-                    paths.add(resolved)
-                else
-                    log.debug "nf-diff: config file '${value}' (resolved: ${resolved}) not readable; skipping"
-            }
+            if( value )
+                values.add(value)
             i++
         }
-        return paths
+        return values
     }
 
     /**
