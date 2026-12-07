@@ -51,3 +51,14 @@ h1#_top {
 .sl-markdown-content :is(table, pre, .expressive-code .frame) {
   box-shadow: none;
 }
+
+/* Keep option names in the first table column on one line. */
+.sl-markdown-content td:first-child code {
+  white-space: nowrap;
+}
+
+.hero h1 .nfdl {
+  display: block;
+  height: clamp(3.5rem, 9vw, 6rem);
+  width: auto;
+}
