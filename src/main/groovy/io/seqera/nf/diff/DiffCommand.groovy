@@ -49,6 +49,12 @@ class DiffCommand {
     Path outputFile = Paths.get('nf-diff-report.html')
     /** Whether {@link #outputFile} was set explicitly (vs. the format default). */
     private boolean outputExplicit = false
+    /**
+     * Extra reports written from the same comparison, by format
+     * ({@code --output-html}, {@code --output-json}, {@code --output-md}), so a
+     * caller that needs several formats runs the diff once.
+     */
+    Map<String,Path> extraOutputs = new LinkedHashMap<String,Path>()
     Path baseDir = Paths.get('.')
     /**
      * Optional per-run project directory for run A. When null, run A is loaded
@@ -284,7 +290,18 @@ class DiffCommand {
 
         // --summary-only suppresses the report body entirely, so there is no
         // point rendering it; the summary is computed either way.
-        final content = summaryOnly ? null : renderContent(diff)
+        final content = summaryOnly ? null : renderContent(diff, format)
+
+        // Extra formats from the same comparison (--output-html and friends).
+        // Written even with --summary-only, since they were asked for by name.
+        final extraLines = new StringBuilder()
+        extraOutputs.each { String fmt, Path file ->
+            final dest = file.toAbsolutePath()
+            if( dest.parent != null )
+                java.nio.file.Files.createDirectories(dest.parent)
+            java.nio.file.Files.write(dest, renderContent(diff, fmt).getBytes('UTF-8'))
+            extraLines << "\n  Also  : ${dest} (${fmt})"
+        }
 
         // When writing to stdout ("-"), the report is the only thing on stdout
         // so it can be piped (e.g. `--format=json --output=- | jq`). The human
@@ -299,7 +316,7 @@ nf-diff: comparison complete
   Run B : ${snapB.label()}  (${snapB.tasks.size()} tasks)
   Diff  : ${diff.tasksChanged} changed, ${diff.tasksAdded} only-in-B, ${diff.tasksRemoved} only-in-A, ${diff.tasksUnchanged} unchanged
   Mode  : ${verbose ? 'verbose (all fields, including always-changing ones)' : 'meaningful changes only (use --verbose for all fields)'}
-${reportLine}"""
+${reportLine}${extraLines}"""
 
         if( summaryOnly ) {
             // No report body is produced; the summary is the whole output and
@@ -326,9 +343,9 @@ ${reportLine}"""
         return 0
     }
 
-    /** Render the diff into the requested output format. */
-    private String renderContent(DiffResult diff) {
-        switch( format ) {
+    /** Render the diff into {@code fmt} ({@code html}, {@code json} or {@code md}). */
+    private static String renderContent(DiffResult diff, String fmt) {
+        switch( fmt ) {
             case 'json':
                 return new JsonReportRenderer().render(diff)
             case 'md':
@@ -380,6 +397,15 @@ ${reportLine}"""
                 case '--output':
                     outputFile = Paths.get(cur.requireValue())
                     outputExplicit = true
+                    break
+                case '--output-html':
+                    extraOutputs.put('html', Paths.get(cur.requireValue()))
+                    break
+                case '--output-json':
+                    extraOutputs.put('json', Paths.get(cur.requireValue()))
+                    break
+                case '--output-md':
+                    extraOutputs.put('md', Paths.get(cur.requireValue()))
                     break
                 case '-f':
                 case '--format':
@@ -587,6 +613,22 @@ ${reportLine}"""
         // to match the chosen format rather than the .html default.
         if( !outputExplicit )
             outputFile = Paths.get("nf-diff-report.${FORMAT_EXTENSIONS[format]}")
+
+        // Extra outputs are files: not stdout, and never the main report or
+        // each other, which would silently overwrite one report with another.
+        final seen = new HashMap<Path,String>()
+        if( !summaryOnly && !toStdout() )
+            seen.put(outputFile.toAbsolutePath().normalize(), '--output')
+        extraOutputs.each { String fmt, Path file ->
+            final flag = "--output-${fmt}".toString()
+            if( file.toString() == '-' )
+                throw new UsageException("${flag} cannot write to stdout; use --output=- with --format=${fmt} instead")
+            final key = file.toAbsolutePath().normalize()
+            final clash = seen.get(key)
+            if( clash != null )
+                throw new UsageException("${flag} and ${clash} both write to '${file}'")
+            seen.put(key, flag)
+        }
     }
 
     /** Default output file extension per report format. */
@@ -798,6 +840,13 @@ Options:
                        where <ext> matches the chosen --format). Use "-" to
                        write the report to stdout (the summary then goes to
                        stderr), e.g. `--format=json --output=- | jq`.
+  --output-html=<file>
+  --output-json=<file>
+  --output-md=<file>   Also write the report in that format to <file>, from the
+                       same comparison. Use these instead of running nf-diff
+                       twice when you need more than one format, e.g. Markdown
+                       for a PR comment plus HTML for an artifact. Written even
+                       with --summary-only. Cannot be "-" or the --output path.
   --format=<fmt>       Report format: html (default), json, or md (markdown).
                        JSON is machine-readable for CI/dashboards; Markdown
                        is handy for pull-request comments.

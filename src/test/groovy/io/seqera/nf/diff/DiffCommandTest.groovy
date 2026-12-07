@@ -220,6 +220,57 @@ class DiffCommandTest extends Specification {
         e.message.contains('--cache-dir-a/--cache-dir-b')
     }
 
+    def 'extra output flags are parsed by format'() {
+        when:
+        def cmd = parse(['runA', 'runB', '--format=md', '--output-html=r.html', '--output-json', 'r.json'])
+
+        then:
+        cmd.extraOutputs == [html: java.nio.file.Paths.get('r.html'), json: java.nio.file.Paths.get('r.json')]
+    }
+
+    def 'an extra output cannot be stdout or share a path with another report'() {
+        when:
+        parse(['runA', 'runB'] + args)
+
+        then:
+        def e = thrown(DiffCommand.UsageException)
+        e.message.contains(message)
+
+        where:
+        args                                                  || message
+        ['--output-html=-']                                   || 'cannot write to stdout'
+        ['--output=same.md', '--format=md', '--output-html=same.md'] || 'both write to'
+        ['--output-json=x', '--output-md=x']                  || 'both write to'
+    }
+
+    def 'one run writes the main report and every extra format'() {
+        given: 'two archived runs, so the diff needs no Nextflow cache'
+        def archive = tmp.resolve('archive')
+        def store = new ArchiveStore(archive)
+        ['run_one', 'run_two'].eachWithIndex { String name, int i ->
+            def snap = new RunSnapshot(runName: name, sessionId: UUID.randomUUID(), status: 'OK',
+                    command: 'nextflow run main.nf', timestamp: new Date())
+            snap.tasks = [new TaskInfo(process: 'FOO', name: 'FOO (1)', exit: '0', status: 'COMPLETED',
+                    hash: "ab/${i}", script: "echo ${i}")]
+            store.save(snap, false)
+        }
+        def project = Files.createDirectories(tmp.resolve('project'))
+        def md = project.resolve('report.md')
+        def html = project.resolve('out/report.html')
+        def json = project.resolve('report.json')
+
+        when:
+        def code = new DiffCommand().run(['run_one', 'run_two', "--dir=${project}".toString(),
+                "--archive-dir=${archive}".toString(), '--format=md', "--output=${md}".toString(),
+                "--output-html=${html}".toString(), "--output-json=${json}".toString()])
+
+        then: 'each file holds its own format, and the extra one in a new folder is created'
+        code == 0
+        Files.readString(md).contains('run_one')
+        Files.readString(html).startsWith('<!DOCTYPE html>')
+        new groovy.json.JsonSlurper().parse(json.toFile()) instanceof Map
+    }
+
     def 'the space-separated --format form is also accepted'() {
         expect:
         parse(['runA', 'runB', '--format', 'json']).format == 'json'

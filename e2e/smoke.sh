@@ -128,6 +128,13 @@ nextflow plugin nf-diff:diff --last --output=report.html
 grep -qi '<html' report.html || fail "report.html is not an HTML document"
 echo "smoke: HTML report OK"
 
+# 3b) Several formats from one run: Markdown as the main report plus HTML via
+#     --output-html, the way the GitHub Action asks for its artifact.
+nextflow plugin nf-diff:diff --last --format=md --output=report.md --output-html=report-extra.html
+[[ -s report.md ]] || fail "report.md was not written (or is empty)"
+grep -qi '<html' report-extra.html || fail "--output-html did not write an HTML document"
+echo "smoke: extra output formats OK"
+
 # 4) CI exit-code contract: the two runs differ, so `--fail-on-change` must make
 #    the process exit 3 — the headline behaviour CI relies on. The `nextflow
 #    plugin` launcher discards a verb's exec() return value (it stays 0 no matter

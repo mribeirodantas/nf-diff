@@ -3,7 +3,11 @@ title: Report formats
 description: What the HTML, JSON and Markdown reports from nf-diff contain.
 ---
 
-`nf-diff` writes one report for each comparison. Select the format with `--format`.
+`nf-diff` writes one report for each comparison. Select the format with `--format`. To get more than one format from the same comparison, add `--output-html`, `--output-json` or `--output-md`:
+
+```bash
+nextflow plugin nf-diff:diff --last --format=md --output=report.md --output-html=report.html
+```
 
 | Format | Flag | Use it for |
 | --- | --- | --- |

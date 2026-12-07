@@ -53,7 +53,7 @@ The `mribeirodantas/nf-diff` composite Action runs the `nf-diff:diff` command in
 | Output | Description |
 | --- | --- |
 | `report-path` | Path to the main report, relative to `dir`. |
-| `html-report-path` | Path to the standalone HTML report, relative to `dir`. |
+| `html-report-path` | Path to the standalone HTML report, relative to `dir`. The Action writes it in the same run as the main report (`--output-html`), so the comparison runs once. With a plugin release older than that option, it runs the comparison a second time for the HTML. |
 | `artifact-url` | Download URL of the uploaded report artifact. |
 | `artifact-id` | ID of the uploaded report artifact. |
 | `exit-code` | Exit code of the command: `0` for success, `3` if the runs differ and `fail-on-change` is set. |
