@@ -55,6 +55,18 @@ class ConfigLoaderTest extends Specification {
         cfg['docker.enabled'] == 'false'
     }
 
+    def 'exposes lineage.store.location, including one set by a profile'() {
+        given:
+        writeConfig('''
+            lineage { enabled = true }
+            profiles { custom { lineage.store.location = 'my-lineage' } }
+        '''.stripIndent())
+
+        expect:
+        ConfigLoader.resolveCached('nextflow run main.nf', projectDir)['lineage.store.location'] == null
+        LineageStore.configuredLocation('nextflow run main.nf -profile custom', projectDir, null) == 'my-lineage'
+    }
+
     def 'applies the selected profile'() {
         given:
         writeConfig('''

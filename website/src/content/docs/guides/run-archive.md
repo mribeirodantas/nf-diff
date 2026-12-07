@@ -89,7 +89,7 @@ The pipeline and the `diff` command use the same order. A custom location works 
 
 ### Limits in both modes
 
-- **Inputs and process wiring.** These layers need the staged input symlinks. `nf-diff` never archives them. The process-wiring layer can still use a `.lineage/` store in the directory where you run `diff`.
+- **Inputs and process wiring.** These layers need the staged input symlinks. `nf-diff` never archives them. The process-wiring layer can still use the run's lineage store: the location recorded when the run was archived, a `.lineage/` store in the directory where you run `diff`, or one you pass with `--lineage-dir`.
 - **Remote work directories.** `nf-diff` copies only work directories that it can read as local paths, not for example S3. Tasks with remote work directories fall back to `lightweight`.
 - **Parameters and configuration.** The archive does not store them. `diff` rebuilds them from the saved launch command and the files in the current directory. If a `-params-file` or `-c` config was deleted or edited, the result is incomplete or shows the current files.
 

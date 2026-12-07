@@ -134,6 +134,41 @@ class DagComparatorTest extends Specification {
         graph.edges.collect { "${it.from}->${it.to}" } == ['A->B']
     }
 
+    def 'reads the lineage store at a custom lineage.store.location'() {
+        given: 'the store lives outside the default .lineage directory'
+        def sid = UUID.randomUUID()
+        def store = Files.createDirectories(tmp.resolve('provenance/store'))
+        lineageRecord(store, 'hashA', [type: 'TaskRun', sessionId: sid.toString(), name: 'A', input: []])
+        lineageRecord(store, 'hashB', [type: 'TaskRun', sessionId: sid.toString(), name: 'B',
+                input: [[type: 'path', name: 'in', value: ['lid://hashA/out.txt']]]])
+        def run = new RunSnapshot(sessionId: sid, lineageLocation: 'provenance/store',
+                tasks: [task('A', null), task('B', null)])
+
+        when:
+        def graph = new DagComparator().graphOf(run, tmp)
+
+        then:
+        graph.source == DagComparator.Source.LINEAGE
+        graph.edges.collect { "${it.from}->${it.to}" } == ['A->B']
+        graph.unreadableLineage == null
+    }
+
+    def 'flags a configured lineage store that cannot be read'() {
+        given:
+        def run = new RunSnapshot(sessionId: UUID.randomUUID(), lineageLocation: location,
+                tasks: [task('A', null)])
+
+        when:
+        def graph = new DagComparator().graphOf(run, tmp)
+
+        then:
+        graph.source != DagComparator.Source.LINEAGE
+        graph.unreadableLineage == location
+
+        where:
+        location << ['missing/store', 's3://bucket/lineage']
+    }
+
     def 'strips the task tag from a lineage name down to the process name'() {
         given:
         def sid = UUID.randomUUID()

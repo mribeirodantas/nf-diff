@@ -16,13 +16,20 @@
 
 package io.seqera.nf.diff
 
+import java.nio.file.Files
+import java.nio.file.Path
+
 import spock.lang.Specification
+import spock.lang.TempDir
 
 /**
  * Argument-parsing behaviour for the {@code diff} verb, focused on the
  * --format / --fail-on-change options and the format-aware output default.
  */
 class DiffCommandTest extends Specification {
+
+    @TempDir
+    Path tmp
 
     private DiffCommand parse(List<String> args) {
         def cmd = new DiffCommand()
@@ -110,6 +117,50 @@ class DiffCommandTest extends Specification {
 
         then:
         thrown(DiffCommand.UsageException)
+    }
+
+    def 'lineage-dir flags default to unset'() {
+        when:
+        def cmd = parse(['runA', 'runB'])
+
+        then:
+        cmd.lineageDir == null
+        cmd.lineageDirA == null
+        cmd.lineageDirB == null
+    }
+
+    def 'lineage-dir flags are parsed from inline and spaced forms'() {
+        given:
+        def shared = Files.createDirectories(tmp.resolve('shared'))
+        def a = Files.createDirectories(tmp.resolve('a'))
+        def b = Files.createDirectories(tmp.resolve('b'))
+
+        when:
+        def cmd = parse(['runA', 'runB', "--lineage-dir=${shared}".toString(),
+                         '--lineage-dir-a', a.toString(), "--lineage-dir-b=${b}".toString()])
+
+        then:
+        cmd.lineageDir == shared
+        cmd.lineageDirA == a
+        cmd.lineageDirB == b
+    }
+
+    def 'a lineage-dir that is not a directory is rejected'() {
+        given:
+        def file = Files.write(tmp.resolve('not-a-dir'), 'x'.bytes)
+
+        when:
+        parse(['runA', 'runB', "${flag}=${target == 'file' ? file : tmp.resolve('missing')}".toString()])
+
+        then:
+        def e = thrown(DiffCommand.UsageException)
+        e.message.startsWith(flag)
+
+        where:
+        flag              | target
+        '--lineage-dir'   | 'missing'
+        '--lineage-dir-a' | 'file'
+        '--lineage-dir-b' | 'missing'
     }
 
     def 'the space-separated --format form is also accepted'() {

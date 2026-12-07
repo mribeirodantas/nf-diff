@@ -194,7 +194,7 @@ Only with `--diff-logs`. `LogComparator` reads `.command.out`, `.command.err` an
 
 Only with `--diff-dag`. `DagComparator` rebuilds each run's process-to-process graph and compares the two edge sets.
 
-**With a lineage store.** If the project has a `.lineage/` store (`lineage.enabled = true`), `LineageStore` reads it from disk.
+**With a lineage store.** If the run has a lineage store (`lineage.enabled = true`), `LineageStore` reads it from disk. It looks in the directory given with `--lineage-dir`, else where the run's `lineage.store.location` points (resolved against the launch directory), else in `.lineage/`. A remote store (`s3://`, `gs://`, …) cannot be read, and the report says so.
 
 1. It finds the run's `TaskRun` records by session id, and indexes them by LID hash.
 2. For each `input` LID reference (`lid://<producerTaskHash>/…`) that a task recorded, it adds a producer-to-consumer edge.

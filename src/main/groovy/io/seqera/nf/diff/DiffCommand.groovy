@@ -59,6 +59,16 @@ class DiffCommand {
     Path baseDirA = null
     /** Optional per-run project directory for run B; falls back to {@link #baseDir}. */
     Path baseDirB = null
+    /**
+     * Lineage store for both runs ({@code --lineage-dir}). Takes precedence
+     * over the run's {@code lineage.store.location} and the default
+     * {@code .lineage}. Null = find the store from the run's config.
+     */
+    Path lineageDir = null
+    /** Lineage store for run A only; falls back to {@link #lineageDir}. */
+    Path lineageDirA = null
+    /** Lineage store for run B only; falls back to {@link #lineageDir}. */
+    Path lineageDirB = null
     /** Include fields that always differ between runs (run name, work dir, timing, resources). */
     boolean verbose = false
     /** Report format: {@code html} (default), {@code json} or {@code md}. */
@@ -207,8 +217,8 @@ class DiffCommand {
         // Resolve the archive location once (flag > NXF_DIFF_ARCHIVE_DIR > default)
         // so the reader consults the same store the observer writes to.
         final resolvedArchive = ArchiveStore.resolveDir(archiveDir?.toString())
-        final snapA = new RunLoader(dirA).withArchiveDir(resolvedArchive).load(runA)
-        final snapB = new RunLoader(dirB).withArchiveDir(resolvedArchive).load(runB)
+        final snapA = new RunLoader(dirA).withArchiveDir(resolvedArchive).withLineageDir(lineageDirA ?: lineageDir).load(runA)
+        final snapB = new RunLoader(dirB).withArchiveDir(resolvedArchive).withLineageDir(lineageDirB ?: lineageDir).load(runB)
 
         final filter = ProcessFilter.of(onlyGlobs, excludeGlobs)
         // Set each knob by name (property assignment compiles cleanly under
@@ -437,6 +447,15 @@ ${reportLine}"""
                 case '--archive-dir':
                     archiveDir = Paths.get(cur.requireValue())
                     break
+                case '--lineage-dir':
+                    lineageDir = Paths.get(cur.requireValue())
+                    break
+                case '--lineage-dir-a':
+                    lineageDirA = Paths.get(cur.requireValue())
+                    break
+                case '--lineage-dir-b':
+                    lineageDirB = Paths.get(cur.requireValue())
+                    break
                 case '-v':
                 case '--verbose':
                 case '--all':
@@ -474,6 +493,14 @@ ${reportLine}"""
             final given = publishedDirA != null ? '--published-a' : '--published-b'
             final missing = publishedDirA != null ? '--published-b' : '--published-a'
             throw new UsageException("${given} requires ${missing}: both runs' published directories are needed to compare them")
+        }
+
+        // A lineage store given explicitly must exist: silently falling back to
+        // another store (or to symlink inference) would hide the mistake.
+        [['--lineage-dir', lineageDir], ['--lineage-dir-a', lineageDirA], ['--lineage-dir-b', lineageDirB]].each { List it ->
+            final dir = (Path) it[1]
+            if( dir != null && !java.nio.file.Files.isDirectory(dir) )
+                throw new UsageException("${it[0]}: lineage store '${dir.toAbsolutePath().normalize()}' is not a directory")
         }
 
         format = format.toLowerCase()
@@ -799,6 +826,16 @@ Options:
                        they were archived (see diff.archive.enabled). Defaults to
                        $NXF_HOME/nf-diff/archive (or $NXF_DIFF_ARCHIVE_DIR),
                        matching where the archiver writes.
+  --lineage-dir=<dir>  Nextflow lineage store (lineage.enabled) to read for
+                       both runs. Overrides the run's lineage.store.location,
+                       which is otherwise read from its config, falling back
+                       to .lineage/ in the project directory. Use it when the
+                       store was moved, copied from remote storage, or the
+                       config changed since the run. The directory must exist.
+  --lineage-dir-a=<dir>
+  --lineage-dir-b=<dir>
+                       Lineage store for run A or run B only. Each falls back
+                       to --lineage-dir when omitted.
   -v, --verbose, --all Also diff fields that always change between runs
                        (run name, session id, launch time, work dir, wall/real
                        time, and resource usage). By default these are shown for

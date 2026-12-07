@@ -19,6 +19,7 @@ package io.seqera.nf.diff
 import java.nio.file.FileVisitResult
 import java.nio.file.Files
 import java.nio.file.Path
+import java.nio.file.Paths
 import java.nio.file.SimpleFileVisitor
 import java.nio.file.attribute.BasicFileAttributes
 
@@ -56,12 +57,15 @@ import io.seqera.nf.diff.DiffResult.DagEdge
  * classes, so this layer imposes no compile-time dependency on that plugin and
  * degrades gracefully if the store is absent or in an unexpected shape — the
  * caller then falls back to the symlink reconstruction.
+ *
+ * <p>The store is found at the run's {@code lineage.store.location} when it
+ * set one, otherwise at the default {@code <launchDir>/.lineage}.
  */
 @Slf4j
 @CompileStatic
 class LineageStore {
 
-    /** Default store directory name, relative to a run's project directory. */
+    /** Default store directory name, relative to a run's launch directory. */
     static final String DEFAULT_DIR = '.lineage'
 
     /** The per-LID record filename Nextflow writes inside each entry directory. */
@@ -76,21 +80,85 @@ class LineageStore {
         this.storeRoot = storeRoot
     }
 
+    /** Config key Nextflow reads for a non-default store location. */
+    static final String LOCATION_KEY = 'lineage.store.location'
+
+    /** Configured locations already reported missing, so each is warned about once. */
+    private static final Set<String> WARNED = Collections.synchronizedSet(new HashSet<String>())
+
     /**
-     * Locate the lineage store for a project directory, or {@code null} when
-     * none exists. Only the default {@code <projectDir>/.lineage} location is
-     * auto-detected; a custom {@code lineage.store.location} is not resolved
-     * here (the caller falls back to symlink reconstruction in that case).
+     * Locate the lineage store for a run launched from {@code launchDir}, or
+     * {@code null} when none exists.
+     *
+     * <p>{@code location} is the run's {@code lineage.store.location}, when it
+     * set one. A relative location is resolved against {@code launchDir}, as
+     * Nextflow does; an absolute path or a {@code file://} URI is used as is.
+     * A remote store ({@code s3://}, {@code gs://}, ...) cannot be read here,
+     * so it is reported and skipped. When the configured store is missing or
+     * remote, the default {@code <launchDir>/.lineage} is still tried.
      */
-    static LineageStore locate(Path projectDir) {
-        if( projectDir == null )
+    static LineageStore locate(Path launchDir, String location = null) {
+        if( launchDir == null && !location )
             return null
         try {
-            final root = projectDir.resolve(DEFAULT_DIR)
+            if( location ) {
+                final root = resolveLocation(launchDir, location)
+                if( root != null && Files.isDirectory(root) )
+                    return new LineageStore(root.toAbsolutePath().normalize())
+                if( WARNED.add(location) ) {
+                    if( root == null )
+                        log.warn "nf-diff: lineage store '${location}' is not on the local filesystem, so nf-diff cannot read it"
+                    else
+                        log.warn "nf-diff: lineage store configured at '${root}' (${LOCATION_KEY}) was not found"
+                }
+            }
+            if( launchDir == null )
+                return null
+            final root = launchDir.resolve(DEFAULT_DIR)
             return Files.isDirectory(root) ? new LineageStore(root.toAbsolutePath().normalize()) : null
         }
         catch( Exception e ) {
-            log.debug "nf-diff: could not access lineage store under '${projectDir}': ${e.message}"
+            log.debug "nf-diff: could not access lineage store under '${launchDir}' (location '${location}'): ${e.message}"
+            return null
+        }
+    }
+
+    /**
+     * The local path a {@code lineage.store.location} value points to, resolved
+     * against {@code launchDir} when relative, or {@code null} when it is blank
+     * or names a remote (non-{@code file}) store.
+     */
+    static Path resolveLocation(Path launchDir, String location) {
+        if( !location?.trim() )
+            return null
+        final value = location.trim()
+        final scheme = value =~ /^([a-zA-Z][a-zA-Z0-9+.-]*):\/\//
+        Path path
+        if( scheme.find() ) {
+            if( scheme.group(1).toLowerCase() != 'file' )
+                return null
+            path = Paths.get(URI.create(value))
+        }
+        else
+            path = Paths.get(value)
+        if( !path.isAbsolute() && launchDir != null )
+            path = launchDir.resolve(path)
+        return path.toAbsolutePath().normalize()
+    }
+
+    /**
+     * The {@code lineage.store.location} a run was configured with, read from
+     * its resolved Nextflow config (see {@link ConfigLoader#resolveCached}), or
+     * {@code null} when it set none or the config cannot be resolved.
+     */
+    static String configuredLocation(String command, Path launchDir, String revision) {
+        if( !command )
+            return null
+        try {
+            return ConfigLoader.resolveCached(command, launchDir, revision).get(LOCATION_KEY) ?: null
+        }
+        catch( Exception e ) {
+            log.debug "nf-diff: could not resolve ${LOCATION_KEY} for '${command}': ${e.message}"
             return null
         }
     }

@@ -138,6 +138,24 @@ class DiffObserver implements TraceObserverV2 {
         snap.containerEngine = safe { meta.containerEngine }
         snap.waveEnabled = ArchiveConfig.asBool(navigate('wave.enabled'))
         snap.fusionEnabled = ArchiveConfig.asBool(navigate('fusion.enabled'))
+        snap.lineageLocation = lineageLocation(safe { meta.launchDir } as java.nio.file.Path)
+    }
+
+    /**
+     * The run's {@code lineage.store.location}, made absolute against the
+     * launch directory so an archived run still finds its store when it is
+     * compared from another directory. A remote location is kept as given.
+     */
+    private String lineageLocation(java.nio.file.Path launchDir) {
+        final raw = navigate(LineageStore.LOCATION_KEY)?.toString()
+        if( !raw )
+            return null
+        try {
+            return LineageStore.resolveLocation(launchDir, raw)?.toString() ?: raw
+        }
+        catch( Throwable t ) {
+            return raw
+        }
     }
 
     /** Evaluate a metadata read, returning null on any failure. */
