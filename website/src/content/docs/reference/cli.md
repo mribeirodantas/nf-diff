@@ -88,6 +88,7 @@ See [Report formats](../output/) for what each format contains.
 | --- | --- |
 | `--format=<fmt>` | Report format: `html` (default), `json`, or `md` (also `markdown`). |
 | `--output=<file>` | Report path. Default: `nf-diff-report.<ext>`, where `<ext>` matches the format. Use `-` to write to stdout. |
+| `--output-html=<file>`, `--output-json=<file>`, `--output-md=<file>` | Also write the report in that format, from the same comparison. Use these instead of running `nf-diff` twice. Written even with `--summary-only`. Cannot be `-` or the `--output` path. |
 | `-q`, `--quiet`, `--summary-only` | Print only the summary block. Do not write the report. Exit codes do not change. |
 | `-v`, `--verbose`, `--all` | Also flag fields that always change between runs. See [Meaningful changes](../../concepts/meaningful-changes/). |
 

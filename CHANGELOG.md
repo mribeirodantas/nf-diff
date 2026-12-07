@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Several report formats from one run.** `--output-html`, `--output-json`
+  and `--output-md` write the report in that format as well as the main
+  `--output`, from the same comparison. The GitHub Action uses `--output-html`
+  for its HTML artifact, so it no longer runs the whole comparison twice; with
+  `diff-all` (the default), every output file used to be hashed twice. With
+  a plugin release older than this option, the Action falls back to two runs.
 - **`--lineage-dir`, `--lineage-dir-a` and `--lineage-dir-b`.** Point `nf-diff`
   at the lineage store to read, for both runs or for one. The flag overrides
   the run's `lineage.store.location` and the default `.lineage/`, so a store

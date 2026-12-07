@@ -268,20 +268,36 @@ runs:
         args=("${base_args[@]}" "--format=${fmt}" "--output=${out}")
         [[ "$INPUT_FAIL_ON_CHANGE" == 'true' ]] && args+=(--fail-on-change)
 
-        echo "+ nextflow plugin ${args[*]}"
-        nextflow plugin "${args[@]}"
-        code=$?
-
+        # The HTML report is always uploaded as an artifact. When the main
+        # format is not HTML, ask for it from the same run (--output-html), so
+        # the comparison, and every output-file hash, runs once.
         html_out="nf-diff-report.html"
-        if [[ "$fmt" == "html" ]]; then
-          html_out="$out"
-        elif [[ $code -eq 0 || $code -eq 3 ]]; then
-          # If primary format is not HTML and the diff succeeded/deferred,
-          # also render the standalone HTML report dashboard for artifact upload.
-          html_args=("${base_args[@]}" "--format=html" "--output=${html_out}")
-          echo "+ nextflow plugin ${html_args[*]}"
-          nextflow plugin "${html_args[@]}" || true
+        [[ "$fmt" == "html" ]] && html_out="$out"
+        one_pass=()
+        [[ "$fmt" != "html" ]] && one_pass=("--output-html=${html_out}")
+
+        stderr_log="$(mktemp)"
+        # ${arr[@]+"${arr[@]}"}: an empty array is "unbound" under set -u in bash 3.2.
+        echo "+ nextflow plugin ${args[*]} ${one_pass[*]+${one_pass[*]}}"
+        nextflow plugin "${args[@]}" ${one_pass[@]+"${one_pass[@]}"} 2> >(tee "$stderr_log" >&2)
+        code=$?
+        wait
+
+        # The bare plugin id resolves the latest release, which may predate
+        # --output-html. If it rejected the option, fall back to the old way:
+        # the main report, then a second run for the HTML.
+        if [[ $code -eq 2 && ${#one_pass[@]} -gt 0 ]] && grep -q "unknown option '--output-html'" "$stderr_log"; then
+          echo "::notice::nf-diff: this plugin version has no --output-html; running the diff twice to also produce the HTML report."
+          echo "+ nextflow plugin ${args[*]}"
+          nextflow plugin "${args[@]}"
+          code=$?
+          if [[ $code -eq 0 || $code -eq 3 ]]; then
+            html_args=("${base_args[@]}" "--format=html" "--output=${html_out}")
+            echo "+ nextflow plugin ${html_args[*]}"
+            nextflow plugin "${html_args[@]}" || true
+          fi
         fi
+        rm -f "$stderr_log"
 
         echo "exit-code=${code}"            >> "$GITHUB_OUTPUT"
         echo "report-path=${out}"           >> "$GITHUB_OUTPUT"
