@@ -5,6 +5,15 @@ description: Inputs and outputs of the nf-diff composite GitHub Action.
 
 The `mribeirodantas/nf-diff` composite Action runs the `nf-diff:diff` command in a GitHub Actions workflow. For workflow examples, see [Use nf-diff in CI](../../ci/overview/).
 
+## Versions
+
+Pin the Action to a major version tag, for example `mribeirodantas/nf-diff@v1`. The `v1` tag moves to each 1.x release, so you get fixes and new options, but no breaking changes.
+
+The Action tag and the plugin version are separate:
+
+- By default, the Action runs the latest nf-diff release from the plugin registry.
+- To run one release, set `plugin-version`, for example `plugin-version: '1.0.0'`. This needs Nextflow 26.10 or later. With an older Nextflow, the step fails and says so.
+
 ## Inputs
 
 ### Select runs
@@ -47,6 +56,7 @@ The `mribeirodantas/nf-diff` composite Action runs the `nf-diff:diff` command in
 | `setup-java`, `setup-nextflow` | `true` | Install the JDK and Nextflow. Set to `false` if an earlier step installed them. |
 | `java-version` | `17` | Temurin JDK version to install. |
 | `nextflow-version` | — | Nextflow version to install. The Action also exports it as `NXF_VER`. |
+| `plugin-version` | — | nf-diff release to run, for example `1.0.0`. Empty runs the latest release. Needs Nextflow 26.10 or later. |
 
 ## Outputs
 
