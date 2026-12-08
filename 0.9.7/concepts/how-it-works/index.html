@@ -202,7 +202,7 @@
 <ul>
 <li>For each metric that changed by <code dir="auto">--perf-threshold</code> percent or more, <code dir="auto">nf-diff</code> records a signed delta.</li>
 <li>The list is sorted with the worst regression first.</li>
-<li>Each entry shows if both tasks had the same cache hash (“same work”).</li>
+<li>Each entry shows if both tasks had the same cache hash (“same work”). The hash includes the session UUID, so this can only happen between runs of one session (<code dir="auto">-resume</code>).</li>
 </ul>
 <p>A <code dir="auto">realtime</code> change must also be 1 second or more. Nextflow times tasks with the container’s <code dir="auto">date</code> command. In BusyBox-based images, such as many biocontainers, <code dir="auto">date</code> has whole-second resolution. A task shorter than one second records <code dir="auto">0</code>, and would show as <code dir="auto">+∞%</code>.</p>
 <p>By default this layer is for information only. With <code dir="auto">--verbose</code>, a flagged regression counts as a difference.</p>
