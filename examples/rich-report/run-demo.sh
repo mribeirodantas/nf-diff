@@ -2,9 +2,10 @@
 #
 # Regenerate the nf-diff rich-report demo.
 #
-# Runs the demo pipeline twice from this directory — a `baseline` run and a
-# `changed` run engineered to differ across every nf-diff report layer — then
-# renders the standalone HTML report (and a JSON sibling) comparing the two.
+# Runs the demo pipeline twice — a `baseline` run and a `changed` run
+# engineered to differ across every nf-diff report layer — then renders the
+# standalone HTML report (and a JSON sibling) comparing the two, next to this
+# script.
 #
 # The two runs differ in:
 #   * parameters & options   (profile, aligner, tool tags, resources)
@@ -26,6 +27,12 @@
 #
 # That runs `nf-diff@<version>:diff` from the plugin registry, which needs
 # Nextflow 26.10 or later, and needs no `make dev-repo`.
+#
+# Settings (environment variables):
+#   RUN_DIR  where the pipeline runs (default /tmp/nf-diff-samples/rich-report).
+#            The report shows work-directory and launch paths, so keep it
+#            outside your home directory. It is deleted and recreated on
+#            every run.
 
 set -euo pipefail
 
@@ -42,18 +49,24 @@ else
   : "${NXF_PLUGINS_TEST_REPOSITORY:=file://$REPO_ROOT/build/plugin-repo/plugins.json}"
   export NXF_PLUGINS_TEST_REPOSITORY
 fi
-# Hermetic plugin home so the chosen plugin is always the one used.
-export NXF_HOME="$REPO_ROOT/build/nxf-home-demo"
+RUN_DIR="${RUN_DIR:-/tmp/nf-diff-samples/rich-report}"
+case "$RUN_DIR" in
+  "$HOME"|"$HOME"/*)
+    echo "demo: RUN_DIR is under your home directory; its path would appear in the published report." >&2
+    exit 2
+    ;;
+esac
+# Hermetic plugin home so the chosen plugin is always the one used. It lives
+# under RUN_DIR, which is recreated below, so a rebuilt plugin with an
+# unchanged version is never shadowed by an older extracted copy.
+export NXF_HOME="$RUN_DIR/.nxf-home"
 
-cd "$HERE"
-
-echo "demo: cleaning previous run state"
-rm -rf .nextflow* work .lineage report.html report.json
-
-# Nextflow caches extracted plugins by version under NXF_HOME, so a rebuilt
-# plugin with an unchanged version is ignored. Drop the extracted copy so this
-# run always picks up the freshly assembled `make dev-repo` build.
-rm -rf "$NXF_HOME/plugins/nf-diff-"*
+echo "demo: preparing $RUN_DIR"
+rm -rf "$RUN_DIR"
+mkdir -p "$RUN_DIR"
+cp "$HERE/main.nf" "$HERE/nextflow.config" "$RUN_DIR/"
+rm -f "$HERE/report.html" "$HERE/report.json"
+cd "$RUN_DIR"
 
 echo "demo: run A (baseline)"
 nextflow run main.nf -profile baseline
@@ -64,9 +77,9 @@ echo "demo: run B (changed)"
 nextflow run main.nf -profile changed || true
 
 echo "demo: rendering HTML report (all opt-in layers)"
-nextflow plugin "$PLUGIN" --last --diff-outputs --diff-logs --diff-dag --output=report.html
+nextflow plugin "$PLUGIN" --last --diff-outputs --diff-logs --diff-dag --output="$HERE/report.html"
 
 echo "demo: rendering JSON report"
-nextflow plugin "$PLUGIN" --last --diff-outputs --diff-logs --diff-dag --format=json --output=report.json
+nextflow plugin "$PLUGIN" --last --diff-outputs --diff-logs --diff-dag --format=json --output="$HERE/report.json"
 
 echo "demo: done — open $HERE/report.html"
