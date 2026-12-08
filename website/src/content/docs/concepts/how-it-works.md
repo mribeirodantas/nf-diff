@@ -93,7 +93,13 @@ If `nextflow.config` moved or changed, pass `--config` to use another file in it
 - Task counts for each process.
 - Each process is added, removed, renamed, changed or unchanged.
 
-`ProcessRenameDetector` pairs a process found only in run A with a process found only in run B as one renamed process. It compares the rendered task scripts task by task, with the process names masked. The pair is a rename if one of these is true:
+`ProcessRenameDetector` pairs a process found only in run A with a process found only in run B as one renamed process. It compares the task scripts that Nextflow cached (the process's own `script:` block, not the whole `.command.sh`):
+
+- Tasks are paired by their tag. If the tags changed too, each task is paired with the task whose script is most similar.
+- The process names and the task's tag are masked first. Scripts often echo the process name (`versions.yml`) and name output files after the tag (`${meta.id}.bed`).
+- Lines found in both scripts count fully. A changed line counts by how many of its characters match, so a one-line script that changed one file name is still highly similar.
+
+The pair is a rename if one of these is true:
 
 - The scripts are identical, **and** at least one other signal agrees.
 - The scripts are at least 80% similar, **and** the names are similar, **and** one more signal agrees.

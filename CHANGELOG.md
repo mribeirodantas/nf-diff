@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Renames that also changed the tag or a file name are detected.** A
+  process renamed together with its task tag, such as nf-core/rnavar's
+  `REMOVE_UNKNOWN_REGIONS` → `REMOVEUNKNOWNREGIONS` (tag `genome` →
+  `testdata.nf-core.rnavar`), showed as one process removed and an unrelated
+  one added. Its tasks could not be paired by tag, the scripts then had to be
+  identical, and Nextflow caches only the process's own (often one-line)
+  script, where one changed file name made two lines count as nothing in
+  common. Now tasks whose tags changed are paired by script similarity, the
+  task's tag is masked like the process name, and a changed line counts by its
+  character similarity. The existing rule that a near-identical script also
+  needs a similar name still keeps processes that share only boilerplate apart.
+
 ### Changed
 
 - **Readable wiring diagrams on large pipelines.** The Wiring section no longer

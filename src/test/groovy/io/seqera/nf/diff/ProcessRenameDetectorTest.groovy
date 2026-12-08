@@ -95,13 +95,66 @@ END_VERSIONS
 
         then:
         renames*.to == ['EXAMPLE_FOO']
-        renames[0].evidence[0] == 'scripts 80% similar across 1 matched task(s)'
+        renames[0].evidence[0] == 'scripts 94% similar across 1 matched task(s)'
     }
 
     def 'processes sharing only boilerplate are not paired: SAMTOOLS_SORT removed, SAMTOOLS_INDEX added'() {
         given: 'same container, tags and task count; only the command line differs'
         def a = snap(tasks('SAMTOOLS_SORT', [s1: nfcore('SAMTOOLS_SORT', 'samtools sort s1.bam')]))
         def b = snap(tasks('SAMTOOLS_INDEX', [s1: nfcore('SAMTOOLS_INDEX', 'samtools index s1.bam')]))
+
+        expect:
+        new ProcessRenameDetector().detect(a, b).isEmpty()
+    }
+
+    def 'a rename that also changed the tag and a file name in the script is detected'() {
+        given: 'nf-core/rnavar 1.2.3 -> 1.3.0, with the one-line scripts Nextflow cached'
+        def a = snap([task('PREPARE_GENOME:REMOVE_UNKNOWN_REGIONS', 'genome',
+                'remove_unknown_regions.py exome.bed genome.dict genome.exon.bed', 'quay.io/biocontainers/python:3.8.3')])
+        def b = snap([task('PREPARE_GENOME:REMOVEUNKNOWNREGIONS', 'testdata.nf-core.rnavar',
+                'remove_unknown_regions.py exome.bed genome.dict testdata.nf-core.rnavar.exon.bed', 'quay.io/biocontainers/python:3.8.3')])
+
+        when:
+        def renames = new ProcessRenameDetector().detect(a, b)
+
+        then:
+        renames.size() == 1
+        renames[0].from == 'PREPARE_GENOME:REMOVE_UNKNOWN_REGIONS'
+        renames[0].to == 'PREPARE_GENOME:REMOVEUNKNOWNREGIONS'
+        renames[0].evidence[0] == 'scripts 90% similar across 1 matched task(s)'
+        renames[0].evidence.contains('same container/Conda environment')
+        !renames[0].evidence.any { it.contains('tags') }
+    }
+
+    def 'with every tag changed, each task is paired with its most similar script'() {
+        given: 'three tasks whose tags were all renamed; each six-line script changed its output name'
+        def script = { String sample, String out ->
+            ["set -e", "foo --in ${sample}.fq", "foo --qc ${sample}.fq", "sort tmp", "gzip tmp", "mv tmp.gz ${out}.gz"].join('\n')
+        }
+        def a = snap(tasks('EXAMPLEFOO', [s1: script('s1', 's1'), s2: script('s2', 's2'), s3: script('s3', 's3')]))
+        def b = snap(tasks('EXAMPLE_FOO', [x1: script('s1', 'x1'), x2: script('s2', 'x2'), x3: script('s3', 'x3')]))
+
+        when:
+        def renames = new ProcessRenameDetector().detect(a, b)
+
+        then: 'each script pairs with its own sample (5 of 6 lines shared, the 6th one character off)'
+        renames.collect { "${it.from}->${it.to}".toString() } == ['EXAMPLEFOO->EXAMPLE_FOO']
+        renames[0].evidence[0] == 'scripts 99% similar across 3 matched task(s)'
+    }
+
+    def 'boilerplate alone does not pair processes whose tags also changed'() {
+        given: 'SAMTOOLS_SORT removed, SAMTOOLS_INDEX added, with different tags'
+        def a = snap(tasks('SAMTOOLS_SORT', [s1: nfcore('SAMTOOLS_SORT', 'samtools sort s1.bam')]))
+        def b = snap(tasks('SAMTOOLS_INDEX', [x1: nfcore('SAMTOOLS_INDEX', 'samtools index x1.bam')]))
+
+        expect:
+        new ProcessRenameDetector().detect(a, b).isEmpty()
+    }
+
+    def 'unrelated scripts with changed tags are not a rename, even with a near-identical name'() {
+        given:
+        def a = snap(tasks('EXAMPLEFOO', [s1: 'foo s1.txt\ngzip s1.txt']))
+        def b = snap(tasks('EXAMPLE_FOO', [x1: 'bar x1.csv\nzip x1.csv']))
 
         expect:
         new ProcessRenameDetector().detect(a, b).isEmpty()
@@ -156,6 +209,21 @@ END_VERSIONS
 
         expect:
         new ProcessRenameDetector().detect(a, b).isEmpty()
+    }
+
+    def 'lineSimilarity counts shared lines, and changed lines by their characters'() {
+        expect:
+        ProcessRenameDetector.lineSimilarity('a\nb', 'a\nb') == 1.0d
+        ProcessRenameDetector.lineSimilarity('sort x\ngzip out', 'sort x\ntar -xf in.tar') == 0.5d
+        Math.abs(ProcessRenameDetector.lineSimilarity('mv tmp a1.gz', 'mv tmp b1.gz') - 11 / 12d) < 1e-9
+        ProcessRenameDetector.lineSimilarity('echo hello', 'tar -czf x') == 0.0d
+    }
+
+    def 'charSimilarity is one minus the edit distance over the longer length'() {
+        expect:
+        ProcessRenameDetector.charSimilarity('abc', 'abc') == 1.0d
+        ProcessRenameDetector.charSimilarity('abcd', 'abed') == 0.75d
+        ProcessRenameDetector.charSimilarity('a', 'abcdefgh') == 0.0d
     }
 
     def 'nameSimilarity ignores case, punctuation and scope'() {
