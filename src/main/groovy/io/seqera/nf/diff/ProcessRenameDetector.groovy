@@ -27,9 +27,11 @@ import groovy.transform.CompileStatic
  * each removed/added pair is scored on what the process actually did:
  * <ul>
  *   <li><b>script</b> &#8212; the rendered task scripts, paired task by task
- *       (by the task-name suffix, e.g. {@code (sample1)}) and compared line by
- *       line after the process names themselves are masked out. This is the
- *       primary evidence: a rename does not change what a process runs;</li>
+ *       (by the task-name suffix, e.g. {@code (sample1)}, or by similarity when
+ *       the tags changed too) and compared line by line after the process
+ *       names and the task's tag are masked out. Changed lines count their
+ *       character similarity. This is the primary evidence: a rename does not
+ *       change what a process runs;</li>
  *   <li><b>tags</b> &#8212; the set of task tags;</li>
  *   <li><b>task count</b>;</li>
  *   <li><b>software</b> &#8212; container image(s) and Conda spec(s);</li>
@@ -56,6 +58,16 @@ class ProcessRenameDetector {
     static final double SIMILAR_NAME = 0.8d
     /** Cap on task pairs whose scripts are compared, per candidate pair. */
     static final int MAX_SCRIPT_PAIRS = 200
+    /** Distinct scripts per side compared when tasks cannot be paired by name. */
+    static final int MAX_UNPAIRED_SCRIPTS = 50
+    /** Shortest tag that is masked in scripts; shorter ones would hit unrelated text. */
+    static final int MIN_MASKED_TAG = 3
+    /** Character similarity below which two changed lines count as unrelated. */
+    static final double MIN_LINE_SIMILARITY = 0.5d
+    /** Changed lines per side compared character by character; the rest count as unrelated. */
+    static final int MAX_FUZZY_LINES = 20
+    /** Lines longer than this are compared exactly only, to bound the work. */
+    static final int MAX_FUZZY_LINE_CHARS = 1000
 
     /** A detected rename and the evidence behind it. */
     @CompileStatic
@@ -173,8 +185,9 @@ class ProcessRenameDetector {
      * Mean line similarity of the scripts of tasks paired across the two
      * processes, or {@code null} when no pair has a script on both sides.
      * Tasks are paired by their name with the process prefix stripped (e.g.
-     * {@code " (sample1)"}); if none pair that way, distinct scripts are
-     * compared as sets instead.
+     * {@code " (sample1)"}). If none pair that way, which happens when a rename
+     * also changed the tags, the distinct scripts are paired by similarity
+     * instead (see {@link #unpairedSimilarity}).
      */
     private static ScriptScore scriptSimilarity(String from, List<TaskInfo> tasksA, String to, List<TaskInfo> tasksB) {
         final suffixA = bySuffix(from, tasksA)
@@ -184,8 +197,8 @@ class ProcessRenameDetector {
             final tb = suffixB.get(key)
             if( tb == null )
                 continue
-            final sa = normalizeScript(suffixA.get(key).script, from)
-            final sb = normalizeScript(tb.script, to)
+            final sa = normalizeScript(suffixA.get(key), from)
+            final sb = normalizeScript(tb, to)
             if( sa == null || sb == null )
                 continue
             pairs << [sa, sb]
@@ -198,14 +211,60 @@ class ProcessRenameDetector {
             return new ScriptScore(score: total / pairs.size(), pairs: pairs.size())
         }
 
-        // No pairable tasks: compare the distinct scripts as sets.
-        final setA = tasksA.collect { TaskInfo t -> normalizeScript(t.script, from) }.findAll { it != null } as Set<String>
-        final setB = tasksB.collect { TaskInfo t -> normalizeScript(t.script, to) }.findAll { it != null } as Set<String>
-        if( setA.isEmpty() || setB.isEmpty() )
+        return unpairedSimilarity(distinctScripts(from, tasksA), distinctScripts(to, tasksB))
+    }
+
+    /** The distinct normalized scripts of a process's tasks, at most {@link #MAX_UNPAIRED_SCRIPTS}. */
+    private static List<String> distinctScripts(String process, List<TaskInfo> tasks) {
+        final out = new LinkedHashSet<String>()
+        for( TaskInfo t : tasks ) {
+            final s = normalizeScript(t, process)
+            if( s != null )
+                out << s
+            if( out.size() >= MAX_UNPAIRED_SCRIPTS )
+                break
+        }
+        return new ArrayList<String>(out)
+    }
+
+    /**
+     * Similarity of two sets of scripts whose tasks could not be paired by
+     * name. Each script is paired with its most similar counterpart, best pairs
+     * first and each script used once, and the score is the Dice coefficient of
+     * the matched similarities: {@code 2 * sum / (|A| + |B|)}. Identical sets
+     * score 1; scripts left without a partner pull the score down. Before, the
+     * scripts had to be identical to count at all, so a rename that changed the
+     * tags and one line of the script (often a file named after the tag) scored
+     * 0. Returns null when either side has no script.
+     */
+    private static ScriptScore unpairedSimilarity(List<String> scriptsA, List<String> scriptsB) {
+        if( scriptsA.isEmpty() || scriptsB.isEmpty() )
             return null
-        final inter = setA.findAll { String s -> setB.contains(s) }.size()
-        final union = (setA + setB).size()
-        return new ScriptScore(score: inter / (double) union, pairs: Math.min(setA.size(), setB.size()))
+        final candidates = new ArrayList<ScriptMatch>()
+        for( int i = 0; i < scriptsA.size(); i++ )
+            for( int j = 0; j < scriptsB.size(); j++ )
+                candidates << new ScriptMatch(a: i, b: j, similarity: lineSimilarity(scriptsA[i], scriptsB[j]))
+        candidates.sort { ScriptMatch x, ScriptMatch y -> y.similarity <=> x.similarity }
+        final usedA = new HashSet<Integer>()
+        final usedB = new HashSet<Integer>()
+        double total = 0.0d
+        int pairs = 0
+        for( ScriptMatch m : candidates ) {
+            if( m.similarity <= 0.0d || usedA.contains(m.a) || usedB.contains(m.b) )
+                continue
+            usedA << m.a
+            usedB << m.b
+            total += m.similarity
+            pairs++
+        }
+        return new ScriptScore(score: 2.0d * total / (scriptsA.size() + scriptsB.size()), pairs: pairs)
+    }
+
+    @CompileStatic
+    private static class ScriptMatch {
+        int a
+        int b
+        double similarity
     }
 
     /** Final attempt of each task keyed by its name with the process prefix removed. */
@@ -229,21 +288,32 @@ class ProcessRenameDetector {
     }
 
     /**
-     * Trimmed, non-blank script lines with both the qualified and simple
-     * process name masked, so a script that echoes {@code task.process}
-     * (e.g. nf-core {@code versions.yml}) still compares equal across a rename.
+     * Trimmed, non-blank script lines of a task, with the qualified and simple
+     * process name masked, so a script that echoes {@code task.process} (e.g.
+     * nf-core {@code versions.yml}) still compares equal across a rename. The
+     * task's tag is masked too: output files are often named after it
+     * ({@code ${meta.id}.bed}), and a rename may also change the tag.
      */
-    private static String normalizeScript(String script, String process) {
+    private static String normalizeScript(TaskInfo task, String process) {
+        final script = task.script
         if( script == null || script.trim().isEmpty() || script.trim() == '-' )
             return null
         String s = script.replace(process, '\u0000PROC\u0000')
         final simple = simpleName(process)
         if( simple != process )
             s = s.replace(simple, '\u0000PROC\u0000')
+        if( task.tag && task.tag.length() >= MIN_MASKED_TAG )
+            s = s.replace(task.tag, '\u0000TAG\u0000')
         return s.readLines().collect { String l -> l.trim() }.findAll { String l -> !l.isEmpty() }.join('\n')
     }
 
-    /** Dice coefficient over the two scripts' line multisets. */
+    /**
+     * Dice coefficient over the two scripts' lines. Lines found in both count
+     * 1 each. The remaining (changed) lines are paired best match first by
+     * character similarity, and a pair counts that similarity when it is at
+     * least {@link #MIN_LINE_SIMILARITY}. A one-line script that changed a file
+     * name therefore scores close to 1, not 0.
+     */
     static double lineSimilarity(String a, String b) {
         if( a == b )
             return 1.0d
@@ -251,6 +321,7 @@ class ProcessRenameDetector {
         final lb = b.split('\n')
         final counts = new HashMap<String,Integer>()
         la.each { String l -> counts.put(l, (counts.get(l) ?: 0) + 1) }
+        final onlyB = new ArrayList<String>()
         int common = 0
         lb.each { String l ->
             final n = counts.get(l) ?: 0
@@ -258,8 +329,52 @@ class ProcessRenameDetector {
                 common++
                 counts.put(l, n - 1)
             }
+            else
+                onlyB << l
         }
-        return (2.0d * common) / (la.length + lb.length)
+        final onlyA = new ArrayList<String>()
+        counts.each { String l, Integer n -> for( int i = 0; i < n; i++ ) onlyA << l }
+        final fuzzy = changedLinesSimilarity(onlyA, onlyB)
+        return (2.0d * (common + fuzzy)) / (la.length + lb.length)
+    }
+
+    /** Sum of the character similarities of changed lines paired best match first. */
+    private static double changedLinesSimilarity(List<String> onlyA, List<String> onlyB) {
+        if( onlyA.isEmpty() || onlyB.isEmpty() )
+            return 0.0d
+        final a = onlyA.findAll { String l -> l.length() <= MAX_FUZZY_LINE_CHARS }.take(MAX_FUZZY_LINES)
+        final b = onlyB.findAll { String l -> l.length() <= MAX_FUZZY_LINE_CHARS }.take(MAX_FUZZY_LINES)
+        final matches = new ArrayList<ScriptMatch>()
+        for( int i = 0; i < a.size(); i++ ) {
+            for( int j = 0; j < b.size(); j++ ) {
+                final sim = charSimilarity(a[i], b[j])
+                if( sim >= MIN_LINE_SIMILARITY )
+                    matches << new ScriptMatch(a: i, b: j, similarity: sim)
+            }
+        }
+        matches.sort { ScriptMatch x, ScriptMatch y -> y.similarity <=> x.similarity }
+        final usedA = new HashSet<Integer>()
+        final usedB = new HashSet<Integer>()
+        double total = 0.0d
+        for( ScriptMatch m : matches ) {
+            if( usedA.contains(m.a) || usedB.contains(m.b) )
+                continue
+            usedA << m.a
+            usedB << m.b
+            total += m.similarity
+        }
+        return total
+    }
+
+    /** {@code 1 - editDistance / longerLength}: 1 for equal strings, 0 for nothing in common. */
+    static double charSimilarity(String a, String b) {
+        final max = Math.max(a.length(), b.length())
+        if( max == 0 )
+            return 1.0d
+        // The distance is at least the length difference: skip hopeless pairs.
+        if( 1.0d - Math.abs(a.length() - b.length()) / (double) max < MIN_LINE_SIMILARITY )
+            return 0.0d
+        return 1.0d - levenshtein(a, b) / (double) max
     }
 
     // ------------------------------------------------------------- other signals
