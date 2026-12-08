@@ -155,7 +155,13 @@
 <li>Task counts for each process.</li>
 <li>Each process is added, removed, renamed, changed or unchanged.</li>
 </ul>
-<p><code dir="auto">ProcessRenameDetector</code> pairs a process found only in run A with a process found only in run B as one renamed process. It compares the rendered task scripts task by task, with the process names masked. The pair is a rename if one of these is true:</p>
+<p><code dir="auto">ProcessRenameDetector</code> pairs a process found only in run A with a process found only in run B as one renamed process. It compares the task scripts that Nextflow cached (the process’s own <code dir="auto">script:</code> block, not the whole <code dir="auto">.command.sh</code>):</p>
+<ul>
+<li>Tasks are paired by their tag. If the tags changed too, each task is paired with the task whose script is most similar.</li>
+<li>The process names and the task’s tag are masked first. Scripts often echo the process name (<code dir="auto">versions.yml</code>) and name output files after the tag (<code dir="auto">${meta.id}.bed</code>).</li>
+<li>Lines found in both scripts count fully. A changed line counts by how many of its characters match, so a one-line script that changed one file name is still highly similar.</li>
+</ul>
+<p>The pair is a rename if one of these is true:</p>
 <ul>
 <li>The scripts are identical, <strong>and</strong> at least one other signal agrees.</li>
 <li>The scripts are at least 80% similar, <strong>and</strong> the names are similar, <strong>and</strong> one more signal agrees.</li>
