@@ -538,7 +538,6 @@ html:not([data-theme="light"]) .rp-tri{fill:var(--bg)}
     </div>
     <div class="grid-foot"><div class="legend"><span><i class="sq c"></i>changed</span><span><i class="sq a">A</i>only in A</span><span><i class="sq b">B</i>only in B</span><span><i class="sq f">✕</i>failed in B</span><span><i class="sq s"></i>identical</span></div><div class="grid-btns"><button type="button" class="link-btn tg-more" hidden>Show all processes</button></div></div>
   </div>
-  <p class="mode-note recompute-note"><strong>8</strong> of 8 matched tasks would be recomputed rather than resumed (their cache hash differs).</p>
   <h3 class="sub-h">What changed</h3>
   <table class="changes">
     <thead><tr><th class="c-area">Area</th><th class="c-count">Count</th><th>Details</th><th class="c-go"></th></tr></thead>
@@ -574,7 +573,7 @@ html:not([data-theme="light"]) .rp-tri{fill:var(--bg)}
     <h2>Run metadata <span class="h-count">2 differ</span></h2>
     <div class="sec-tools"><button type="button" class="about-btn" aria-expanded="false">About <span class="about-chev">▾</span></button></div>
   </div>
-  <div class="about"><div class="about-in"><div class="about-box"><ul><li>Nextflow version, build and runtime (container engine, Wave, Fusion).</li><li>Source: the lineage store (<code>lineage.enabled=true</code>), else <code>.nextflow.log*</code> (last 10 runs only).</li><li>Plugin versions are not recorded by Nextflow, so they are not compared.</li><li>Fields that always differ (run name, session id, timing) are folded.</li></ul></div></div></div>
+  <div class="about"><div class="about-in"><div class="about-box"><ul><li>Nextflow version, build and runtime (container engine, Wave, Fusion).</li><li>Source: the lineage store (<code>lineage.enabled=true</code>), else <code>.nextflow.log*</code>. Nextflow keeps only the 10 most recent log files of a launch folder, so an older run can show no version.</li><li>Plugin versions are not compared.</li><li>Fields that always differ (run name, session id, launch time, durations, command, build, cached tasks) are folded.</li></ul></div></div></div>
   <table class="kv">
     <thead><tr><th>Field</th><th class="run-th"><span class="rt a" title="Run A · modest_mcclintock">A</span> <span class="rn">modest_mcclintock</span></th><th class="run-th"><span class="rt b" title="Run B · tender_ptolemy">B</span> <span class="rn">tender_ptolemy</span></th></tr></thead>
   <tbody>
@@ -617,7 +616,7 @@ html:not([data-theme="light"]) .rp-tri{fill:var(--bg)}
     <h2>Parameters &amp; options <span class="h-count">1 differ</span></h2>
     <div class="sec-tools"><button type="button" class="about-btn" aria-expanded="false">About <span class="about-chev">▾</span></button></div>
   </div>
-  <div class="about"><div class="about-in"><div class="about-box"><ul><li>Params (<code>--foo</code>) and options (<code>-profile</code>, <code>-r</code>) from the launch command and <code>-params-file</code>.</li><li><strong>Source</strong>: command line, params file or both. The command line wins.</li><li>Defaults and values from config files are in <a href="#config">Configuration</a>.</li></ul></div></div></div>
+  <div class="about"><div class="about-in"><div class="about-box"><ul><li>Params (<code>--foo</code>) and options (<code>-profile</code>, <code>-r</code>) from the launch command and <code>-params-file</code>.</li><li><strong>Source</strong>: command line, params file or both. The command line wins.</li><li>Param values set in config files, including pipeline defaults, are not compared.</li></ul></div></div></div>
   <table class="kv">
     <thead><tr><th>Flag</th><th class="run-th"><span class="rt a" title="Run A · modest_mcclintock">A</span> <span class="rn">modest_mcclintock</span></th><th class="run-th"><span class="rt b" title="Run B · tender_ptolemy">B</span> <span class="rn">tender_ptolemy</span></th><th>Source</th></tr></thead>
   <tbody>
@@ -647,7 +646,7 @@ html:not([data-theme="light"]) .rp-tri{fill:var(--bg)}
     <h2>Processes &amp; software <span class="h-count">3 differ</span></h2>
     <div class="sec-tools"><button type="button" class="about-btn" aria-expanded="false">About <span class="about-chev">▾</span></button></div>
   </div>
-  <div class="about"><div class="about-in"><div class="about-box"><ul><li>Task count, container and Conda spec for each process.</li><li><strong>new tool version</strong>: a tool version changed.</li><li><strong>image rebuilt</strong>: same tools and versions, new image (for example, a new Wave build).</li><li><strong>different tools</strong>: the tools changed.</li><li>Hover a tool name to see the full image.</li></ul></div></div></div>
+  <div class="about"><div class="about-in"><div class="about-box"><ul><li>Task count, container and Conda spec for each process.</li><li>The change labels are read from the image names and tags, not from the tools inside the images.</li><li><strong>new tool version</strong>: same tool names, a version in the tag changed.</li><li><strong>image rebuilt</strong>: same tools and versions, new image (for example, a new Wave build).</li><li><strong>different tools</strong>: the tool names changed. A tool repackaged under a new image name (for example <code>samtools</code> to <code>htslib_samtools</code>) shows here too.</li><li><strong>conda changed</strong>: same container, different Conda spec.</li><li>Hover a tool name to see the full image.</li></ul></div></div></div>
   <table class="proc">
     <thead><tr><th>Process</th><th>Tasks</th><th>Software</th><th>Change</th></tr></thead>
   <tbody>
@@ -671,7 +670,7 @@ html:not([data-theme="light"]) .rp-tri{fill:var(--bg)}
     <h2>Performance <span class="h-count">3 slower · 0 faster in B</span></h2>
     <div class="sec-tools"><button type="button" class="about-btn" aria-expanded="false">About <span class="about-chev">▾</span></button></div>
   </div>
-  <div class="about"><div class="about-in"><div class="about-box"><ul><li>Task metrics that changed by &ge; 25%.</li><li>Each arrow goes from <span class="rt a" title="Run A · modest_mcclintock">A</span> to <span class="rt b" title="Run B · tender_ptolemy">B</span> (log scale).</li><li><strong>Identical work</strong>: same cache hash. The change comes from the environment.</li></ul></div></div></div>
+  <div class="about"><div class="about-in"><div class="about-box"><ul><li>Runtime (<code>realtime</code>) and peak memory (<code>peak_rss</code>, <code>peak_vmem</code>) of matched tasks that changed by &ge; 25%. Runtime changes under 1 second are ignored.</li><li>Each arrow goes from <span class="rt a" title="Run A · modest_mcclintock">A</span> to <span class="rt b" title="Run B · tender_ptolemy">B</span> (log scale).</li><li><strong>Same work</strong>: same cache hash, so the change comes from the environment. Nextflow mixes the session id into the hash, so this can only show for runs of one session (<code>-resume</code>), and is usually empty.</li><li>For information only. With <code>--verbose</code>, a change here also breaks the <strong>identical</strong> verdict and triggers <code>--fail-on-change</code>.</li></ul></div></div></div>
   <div class="rp-plot">
     <div class="rp-title">Realtime</div>
     <svg class="rp-svg" viewBox="0 0 1060 160" width="1060" height="160" role="img" aria-label="Realtime: Run A to Run B per task">
@@ -701,7 +700,7 @@ html:not([data-theme="light"]) .rp-tri{fill:var(--bg)}
     <h2>Tasks <span class="h-count">11 differ</span></h2>
     <div class="sec-tools"><button type="button" class="about-btn" aria-expanded="false">About <span class="about-chev">▾</span></button></div>
   </div>
-  <div class="about"><div class="about-in"><div class="about-box"><ul><li>Tasks are matched by process and tag.</li><li>Click a row to see resource use, changed fields and script or container diffs.</li><li>Fields that always change (work dir, timing, resources) are not flagged. Use <code>--verbose</code> to flag them.</li></ul></div></div></div>
+  <div class="about"><div class="about-in"><div class="about-box"><ul><li>Tasks are matched by name (process and tag). Untagged tasks of one process are matched by submission order, which can differ between runs; set a <code>tag</code> for reliable matching.</li><li>Click a row to see resource use, changed fields and script or container diffs.</li><li>Fields that always change (work dir, cache hash, host, timing and resource use) are not flagged. Use <code>--verbose</code> to flag them. Changes to requested resources (<code>cpus</code>, <code>memory</code>) are always flagged.</li></ul></div></div></div>
   <div class="tlist">
     <div class="tlist-head"><span></span><span>Task</span><span>What changed</span><span>Process</span><span></span></div>
     <div class="trow task changed" id="task-12pcvkv">
@@ -1393,7 +1392,7 @@ html:not([data-theme="light"]) .rp-tri{fill:var(--bg)}
     <h2>Process wiring <span class="h-count">3 edges differ</span></h2>
     <div class="sec-tools"><button type="button" class="about-btn" aria-expanded="false">About <span class="about-chev">▾</span></button></div>
   </div>
-  <div class="about"><div class="about-in"><div class="about-box"><ul><li>Which process feeds which, from the DAG of each run.</li><li><strong>Changes</strong>: both runs in one graph. Solid orange is only in Run B. Dashed blue is only in Run A. On a large graph, <strong>Changes only</strong> keeps the changed wiring and its neighbours and folds the rest.</li><li>The other tabs show the graph of each run.</li><li>Click a process to trace what feeds it and what it feeds. Ctrl/&#8984; + scroll zooms.</li></ul><p>Process wiring read from the Nextflow data-lineage store (each task&#39;s recorded input provenance), so it is authoritative and needs no work directories. For information only. It never affects the <strong>identical</strong> verdict or <code>--fail-on-change</code>.</p></div></div></div>
+  <div class="about"><div class="about-in"><div class="about-box"><ul><li>Which process feeds which. Read from the lineage store when there is one, otherwise from the input files linked into each task's work directory.</li><li><strong>Changes</strong>: both runs in one graph. Solid orange is only in Run B. Dashed blue is only in Run A. On a large graph, <strong>Changes only</strong> keeps the changed wiring and its neighbours and folds the rest.</li><li>The other tabs show the graph of each run.</li><li>Click a process to trace what feeds it and what it feeds. Ctrl/&#8984; + scroll zooms.</li></ul><p>Process wiring read from the Nextflow data-lineage store (each task&#39;s recorded input provenance), so it is authoritative and needs no work directories. For information only. It never affects the <strong>identical</strong> verdict or <code>--fail-on-change</code>.</p></div></div></div>
   <div class="tabset">
     <div class="tabs" role="tablist">
       <button type="button" class="tab active" data-tab="union" role="tab" aria-selected="true">Changes</button>
@@ -1498,7 +1497,7 @@ html:not([data-theme="light"]) .rp-tri{fill:var(--bg)}
 </section>
 </main>
 <footer class="foot">
-  Generated by <a href="https://github.com/mribeirodantas/nf-diff" target="_blank" rel="noopener noreferrer"><strong>nf-diff</strong></a> v1.0.1-dev on 7 December 2026 at 22:52 BRT
+  Generated by <a href="https://github.com/mribeirodantas/nf-diff" target="_blank" rel="noopener noreferrer"><strong>nf-diff</strong></a> v1.0.1-dev on 8 December 2026 at 18:06 BRT
   <div class="foot-sub">Compares run history and cache produced by <a href="https://www.nextflow.io" target="_blank" rel="noopener noreferrer"><strong>Nextflow</strong></a>.</div>
 </footer>
 </div>
