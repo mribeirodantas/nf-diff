@@ -433,6 +433,117 @@ class HtmlReportRendererTest extends Specification {
         new HtmlReportRenderer().dagSvg(edges).contains('dag-legend')
     }
 
+    def 'dag nodes are labelled by short name, with the scope below the shared prefix'() {
+        given: 'nf-core style names that all share the NFCORE_X prefix'
+        def edges = [
+                edge('NFCORE_X:PREP:GUNZIP', 'NFCORE_X:MAIN:ALIGN:STAR_ALIGN', DiffResult.Kind.UNCHANGED),
+                edge('NFCORE_X:MAIN:ALIGN:STAR_ALIGN', 'NFCORE_X:MAIN:MULTIQC', DiffResult.Kind.ADDED) ]
+
+        when:
+        def svg = new HtmlReportRenderer().dagSvg(edges)
+
+        then: 'the short names are the node labels'
+        ['GUNZIP', 'STAR_ALIGN', 'MULTIQC'].every { svg.contains(">${it}<") }
+
+        and: 'the scope goes on a second line, without the shared prefix'
+        svg.contains('class="dag-scope"')
+        svg.contains('>MAIN:ALIGN<')
+        svg.contains('>PREP<')
+        !(svg =~ /<text[^>]*>NFCORE_X/)
+
+        and: 'the full name stays in the tooltip'
+        svg.contains('<title>NFCORE_X:MAIN:ALIGN:STAR_ALIGN</title>')
+    }
+
+    def 'scope helpers keep at least the process name'() {
+        expect:
+        HtmlReportRenderer.shortName('A:B:C') == 'C'
+        HtmlReportRenderer.shortName('C') == 'C'
+        HtmlReportRenderer.commonScopeDepth(['W:S:P', 'W:S:Q']) == 2
+        HtmlReportRenderer.commonScopeDepth(['W:S:P', 'W:T:Q']) == 1
+        HtmlReportRenderer.commonScopeDepth(['P', 'W:Q']) == 1
+        HtmlReportRenderer.commonScopeDepth(['P', 'Q']) == 0
+        HtmlReportRenderer.scopeOf('W:S:P', 1) == 'S'
+        HtmlReportRenderer.scopeOf('W:P', 1) == ''
+    }
+
+    def 'dag svg is drawn at its natural size, with zoom controls and trace hooks'() {
+        given:
+        def edges = [
+                edge('INDEX', 'ALIGN', DiffResult.Kind.UNCHANGED),
+                edge('ALIGN', 'QC',    DiffResult.Kind.ADDED) ]
+
+        when:
+        def svg = new HtmlReportRenderer().dagSvg(edges)
+
+        then: 'the toolbar is hidden until the script reveals it'
+        svg.contains('<div class="dag-tools" hidden>')
+        svg.contains('data-z="fit"')
+
+        and: 'nodes and edges carry the indices the trace script reads'
+        svg.contains('class="dag-node eq" data-n="0"')
+        svg =~ /class="dag-edge add" data-f="\d+" data-t="\d+"/
+
+        and: 'a small graph has no changes-only view'
+        !svg.contains('data-v="focus"')
+    }
+
+    def 'changes-only view keeps changed wiring and folds runs of unchanged processes'() {
+        given: 'a long unchanged chain P1..P8, a changed edge at its end, and an unrelated pair'
+        def edges = (1..7).collect { edge("P${it}".toString(), "P${it + 1}".toString(), DiffResult.Kind.UNCHANGED) }
+        edges << edge('P8', 'NEW', DiffResult.Kind.ADDED)
+        edges << edge('P7', 'P9', DiffResult.Kind.REMOVED)
+        edges << edge('X1', 'X2', DiffResult.Kind.UNCHANGED)
+
+        when:
+        def focus = HtmlReportRenderer.focusView(edges)
+
+        then: 'the endpoints of changed edges are kept and P1..P6 fold into one node'
+        def folds = focus.folds as Map<String, List<String>>
+        folds.size() == 1
+        folds.values().first().toSet() == ['P1', 'P2', 'P3', 'P4', 'P5', 'P6'].toSet()
+        def names = (focus.edges as List<DiffResult.DagEdgeDiff>).collectMany { [it.from(), it.to()] }.toSet()
+        names.containsAll(['P7', 'P8', 'P9', 'NEW'])
+        !names.contains('P3')
+
+        and: 'the fold is wired into the kept process it feeds'
+        (focus.edges as List<DiffResult.DagEdgeDiff>).any { it.from() == folds.keySet().first() && it.to() == 'P7' }
+
+        and: 'the unrelated pair is dropped and counted'
+        !names.contains('X1')
+        focus.hidden == 2
+
+        when: 'the union view is rendered'
+        def svg = new HtmlReportRenderer().dagSvg(edges)
+
+        then: 'both views are present; only the full one shows without JS'
+        svg.contains('data-view="full" viewBox')
+        svg.contains('data-view="focus" hidden')
+        svg.contains('class="dag-node eq fold"')
+        svg.contains('>6 unchanged<')
+        svg.contains('2 processes not connected to a change are hidden')
+    }
+
+    def 'changes-only view never folds two processes joined through a changed one'() {
+        given: 'U1 feeds U2 directly and also through the changed K'
+        def edges = [
+                edge('U0', 'U1', DiffResult.Kind.UNCHANGED),
+                edge('U1', 'K',  DiffResult.Kind.UNCHANGED),
+                edge('K',  'U2', DiffResult.Kind.UNCHANGED),
+                edge('U1', 'U2', DiffResult.Kind.UNCHANGED),
+                edge('K',  'N',  DiffResult.Kind.ADDED) ] +
+                (2..6).collect { edge("U${it}".toString(), "U${it + 1}".toString(), DiffResult.Kind.UNCHANGED) }
+
+        when:
+        def focus = HtmlReportRenderer.focusView(edges)
+
+        then: 'U1 and U2 land in different folds, so no fold both feeds and follows K'
+        def folds = focus.folds as Map<String, List<String>>
+        !folds.values().any { it.containsAll(['U1', 'U2']) }
+        folds.values().any { it.toSet() == ['U0', 'U1'].toSet() }
+        folds.values().any { it.toSet() == ['U2', 'U3', 'U4', 'U5', 'U6', 'U7'].toSet() }
+    }
+
     // -------------------------------------------------------------- config
 
     private DiffResult.FieldDiff cfg(String key, String a, String b) {

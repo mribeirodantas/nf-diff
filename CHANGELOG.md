@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Readable wiring diagrams on large pipelines.** The Wiring section no longer
+  shrinks a wide graph to the page width, which made labels unreadable. It
+  shows the graph at its natural size in a scrolling box, with zoom buttons
+  (Fit, 1:1, +/−), Ctrl/⌘ + scroll to zoom and drag to pan. Nodes are labelled
+  by the process's own name, with its subworkflow on a second line (the prefix
+  every process shares is dropped) and the full name in the tooltip. Clicking
+  or hovering a process highlights everything upstream and downstream of it.
+  On large graphs the Changes tab opens on a new **Changes only** view: the
+  processes on changed edges stay, and runs of unchanged processes fold into
+  one node each (click one to open the full graph).
+
 ## [1.0.0] - 2026-12-07
 
 ### Added
