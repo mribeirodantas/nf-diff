@@ -363,8 +363,10 @@ ${details}      </dl>
 
         sb << taskGrid(diff)
         // Counted over every task present in both runs, not only the changed ones.
-        if( diff.tasksRecomputed > 0 )
-            sb << "  <p class=\"mode-note recompute-note\"><strong>${diff.tasksRecomputed}</strong> of ${plural(diff.tasksChanged + diff.tasksUnchanged, 'matched task', 'matched tasks')} would be recomputed rather than resumed (their cache hash differs).</p>\n"
+        // Nextflow mixes the session id into the cache hash, so between two
+        // separate sessions every hash differs and the count says nothing.
+        if( diff.tasksRecomputed > 0 && sameSession(diff) )
+            sb << "  <p class=\"mode-note recompute-note\"><strong>${diff.tasksRecomputed}</strong> of ${plural(diff.tasksChanged + diff.tasksUnchanged, 'matched task', 'matched tasks')} ${diff.tasksRecomputed == 1 ? 'was' : 'were'} recomputed rather than resumed (their cache hash differs).</p>\n"
 
         final rows = changeRows(diff)
         final changedRows = rows.findAll { ChangeRow r -> r.count > 0 }
@@ -382,6 +384,11 @@ ${details}      </dl>
         if( sameRows )
             sb << "  <div class=\"fold-line\">No differences in: ${esc(sameRows.collect { ChangeRow r -> r.label.toLowerCase() }.join(', '))}</div>\n"
         sb << '</section>\n'
+    }
+
+    /** True when run B resumed run A's session (or the reverse), so cache hashes are comparable. */
+    private static boolean sameSession(DiffResult diff) {
+        return diff.runA.sessionId != null && diff.runA.sessionId == diff.runB.sessionId
     }
 
     private static String plural(int n, String one, String many) {
@@ -1091,7 +1098,7 @@ ${body}    </div>
         final slower = diff.regressions.count { RegressionDiff r -> r.regression } as int
         final faster = diff.regressions.size() - slower
         sb << heading('Performance', diff.regressions ? "${slower} slower · ${faster} faster in B" : null,
-                "<ul><li>Task metrics that changed by &ge; ${esc(thr)}%.</li><li>Each arrow goes from ${tag('a')} to ${tag('b')} (log scale).</li><li><strong>Identical work</strong>: same cache hash, so the change comes from the environment. Nextflow mixes the session id into the hash, so this can only show for runs of one session (<code>-resume</code>), and is usually empty.</li></ul>")
+                "<ul><li>Runtime (<code>realtime</code>) and peak memory (<code>peak_rss</code>, <code>peak_vmem</code>) of matched tasks that changed by &ge; ${esc(thr)}%. Runtime changes under 1 second are ignored.</li><li>Each arrow goes from ${tag('a')} to ${tag('b')} (log scale).</li><li><strong>Same work</strong>: same cache hash, so the change comes from the environment. Nextflow mixes the session id into the hash, so this can only show for runs of one session (<code>-resume</code>), and is usually empty.</li><li>For information only. With <code>--verbose</code>, a change here also breaks the <strong>identical</strong> verdict and triggers <code>--fail-on-change</code>.</li></ul>")
         if( diff.regressions.isEmpty() ) {
             sb << "  <p class=\"mode-note\">No task metric (realtime, peak RSS, peak VMEM) changed by &ge; ${esc(thr)}% between the runs.</p>\n"
             sb << '</section>\n'
@@ -2095,7 +2102,7 @@ ${body}      </div>
         final same = diff.tasks.findAll { TaskDiff td -> td.kind == Kind.UNCHANGED }
         sb << '<section id="tasks" class="section">\n'
         final about = '<ul><li>Tasks are matched by name (process and tag). Untagged tasks of one process are matched by submission order, which can differ between runs; set a <code>tag</code> for reliable matching.</li><li>Click a row to see resource use, changed fields and script or container diffs.</li>' +
-                (diff.showObvious ? '' : '<li>Fields that always change (work dir, cache hash, host, timing and resource use) are not flagged. Changes to requested resources are. Use <code>--verbose</code> to flag them.</li>') + '</ul>'
+                (diff.showObvious ? '' : '<li>Fields that always change (work dir, cache hash, host, timing and resource use) are not flagged. Use <code>--verbose</code> to flag them. Changes to requested resources (<code>cpus</code>, <code>memory</code>) are always flagged.</li>') + '</ul>'
         sb << heading('Tasks', total ? "${total} differ" : null, about)
         if( shown ) {
             sb << '  <div class="tlist">\n'

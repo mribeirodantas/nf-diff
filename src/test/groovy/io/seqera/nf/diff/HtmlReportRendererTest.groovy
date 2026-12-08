@@ -686,10 +686,11 @@ class HtmlReportRendererTest extends Specification {
         out == 'matching <code>**/tmp</code>, <code>**/cache</code> never count, see <strong>identical</strong>'
     }
 
-    def 'the summary says how many changed tasks would be recomputed'() {
+    def 'in a resumed session the summary says how many tasks were recomputed'() {
         given:
         def diff = diffOf([task(process: 'FOO', name: 'FOO (1)', hash: 'h1', display: [status: 'COMPLETED'])],
                 [task(process: 'FOO', name: 'FOO (1)', hash: 'h2', display: [status: 'COMPLETED'])])
+        diff.runB.sessionId = diff.runA.sessionId
         diff.tasksRecomputed = 1
 
         when:
@@ -697,7 +698,17 @@ class HtmlReportRendererTest extends Specification {
 
         then:
         html.contains('recompute-note')
-        html.contains('<strong>1</strong> of 1 matched task would be recomputed')
+        html.contains('<strong>1</strong> of 1 matched task was recomputed')
+    }
+
+    def 'between separate sessions the recompute count is left out, since every hash differs'() {
+        given:
+        def diff = diffOf([task(process: 'FOO', name: 'FOO (1)', hash: 'h1', display: [status: 'COMPLETED'])],
+                [task(process: 'FOO', name: 'FOO (1)', hash: 'h2', display: [status: 'COMPLETED'])])
+        diff.tasksRecomputed = 1
+
+        expect:
+        !new HtmlReportRenderer().render(diff).contains('recompute-note')
     }
 
     def 'failure examples and rows use tasks of the same process, status and exit'() {
