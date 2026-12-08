@@ -57,6 +57,8 @@ class HtmlReportRenderer {
     /** Run names, captured per render so every run mention can carry its badge. */
     private String nameA = 'A'
     private String nameB = 'B'
+    /** Counter for unique SVG marker ids across the wiring diagrams. */
+    private int dagSeq = 0
 
     String render(DiffResult diff) {
         nameA = diff.runA.runName ?: diff.runA.requestedId ?: 'A'
@@ -1568,7 +1570,7 @@ ${body}      </div>
         final changed = diff.dag.findAll { DiffResult.DagEdgeDiff d -> d.isAdded() || d.isRemoved() }
         sb << '<section id="dag" class="section">\n'
         sb << heading('Process wiring', changed ? plural(changed.size(), 'edge differs', 'edges differ') : null,
-                '<ul><li>Which process feeds which, from the DAG of each run.</li><li><strong>Changes</strong>: both runs in one graph. Solid orange is only in Run B. Dashed blue is only in Run A.</li><li>The other tabs show the graph of each run.</li></ul>' + aboutNote(diff.dagNote))
+                '<ul><li>Which process feeds which, from the DAG of each run.</li><li><strong>Changes</strong>: both runs in one graph. Solid orange is only in Run B. Dashed blue is only in Run A. On a large graph, <strong>Changes only</strong> keeps the changed wiring and its neighbours and folds the rest.</li><li>The other tabs show the graph of each run.</li><li>Click a process to trace what feeds it and what it feeds. Ctrl/&#8984; + scroll zooms.</li></ul>' + aboutNote(diff.dagNote))
         if( changed.isEmpty() ) {
             sb << '  <p class="mode-note">No process&rarr;process wiring differences were detected.</p>\n'
             sb << '</section>\n'
@@ -1628,27 +1630,274 @@ ${body}      </div>
         return dagSvg(edges, false)
     }
 
-    // Geometry for the DAG node-link diagram (user-space SVG units).
-    private static final int DAG_NODE_W = 148
-    private static final int DAG_NODE_H = 32
-    private static final int DAG_COL_W  = 210
-    private static final int DAG_ROW_H  = 64
-    private static final int DAG_MARGIN = 22
+    // Geometry for the DAG node-link diagram (user-space SVG units). The node
+    // width grows with the longest label, up to DAG_NODE_W_MAX.
+    private static final int DAG_NODE_W     = 148
+    private static final int DAG_NODE_W_MAX = 250
+    private static final int DAG_NODE_H     = 32
+    private static final int DAG_NODE_H2    = 42
+    private static final int DAG_COL_GAP    = 62
+    private static final int DAG_ROW_GAP    = 32
+    private static final int DAG_MARGIN     = 22
+    /** Approximate advance of one character of the 11px / 9.5px mono labels. */
+    private static final double DAG_CH      = 7.0d
+    private static final double DAG_CH_SM   = 6.1d
+    /** Name prefix of a folded run of unchanged processes in the changes-only view. */
+    private static final String DAG_FOLD    = '#fold-'
 
     /**
-     * Render the union DAG (edges present in either run) as a self-contained,
-     * inline SVG node-link diagram. Edges and nodes that exist in only one run
-     * take that run's colour: Run B only is solid orange, Run A only is dashed
-     * blue, and nodes are labelled "A only" / "B only". Nodes found only in
-     * Run B are laid out in a band below the shared graph, so the B-only wiring
-     * loops down to them and never hides a dashed A-only edge. Layout is a
-     * longest-path layering (columns = topological depth), computed here so the
-     * SVG needs no JS or external libs.
+     * Render the union DAG (edges present in either run) as a self-contained
+     * node-link diagram: an inline SVG plus a toolbar (zoom, and for the union
+     * view a "Changes only" / "Full graph" switch) that the report's script
+     * reveals. Without JS the SVG is shown at its natural size and scrolls.
      *
-     * <p>When {@code diffLegend} is false the legend and labels are omitted —
-     * used by the per-run views, which render every edge neutrally.
+     * <p>Edges and nodes that exist in only one run take that run's colour:
+     * Run B only is solid orange, Run A only is dashed blue, and nodes are
+     * labelled "A only" / "B only".
+     *
+     * <p>When {@code diffLegend} is false the legend, labels and the changes-only
+     * view are omitted — used by the per-run views, which render every edge
+     * neutrally.
      */
-    private String dagSvg(List<DiffResult.DagEdgeDiff> edges, boolean diffLegend = true) {
+    String dagSvg(List<DiffResult.DagEdgeDiff> edges, boolean diffLegend = true) {
+        final names = dagNodes(edges)
+        if( names.isEmpty() )
+            return ''
+        final depth = commonScopeDepth(names)
+        final focus = diffLegend ? focusView(edges) : null
+        final sb = new StringBuilder()
+        sb << "  <div class=\"dag-graph\">\n"
+        sb << '    <div class="dag-tools" hidden>\n'
+        if( focus ) {
+            sb << '      <div class="seg" role="group" aria-label="Graph view">'
+            sb << '<button type="button" class="dag-v on" data-v="focus" aria-pressed="true">Changes only</button>'
+            sb << '<button type="button" class="dag-v" data-v="full" aria-pressed="false">Full graph</button></div>\n'
+        }
+        sb << '      <div class="seg" role="group" aria-label="Zoom">'
+        sb << '<button type="button" class="dag-z" data-z="out" title="Zoom out" aria-label="Zoom out">&minus;</button>'
+        sb << '<span class="dag-pct" aria-live="polite">100%</span>'
+        sb << '<button type="button" class="dag-z" data-z="in" title="Zoom in" aria-label="Zoom in">+</button>'
+        sb << '<button type="button" class="dag-z" data-z="fit" title="Fit the width">Fit</button>'
+        sb << '<button type="button" class="dag-z" data-z="one" title="Actual size">1:1</button></div>\n'
+        sb << '      <span class="dag-hint">Ctrl/&#8984; + scroll to zoom &middot; drag to pan &middot; click a process to trace it</span>\n'
+        sb << '    </div>\n'
+        sb << '    <div class="dag-view">\n'
+        // Without JS only the full graph shows; the script switches to the
+        // changes-only view when there is one.
+        sb << dagSvgElement(edges, diffLegend, [:], depth, 'full', false)
+        if( focus )
+            sb << dagSvgElement(focus.edges as List<DiffResult.DagEdgeDiff>, true, focus.folds as Map<String, List<String>>, depth, 'focus', true)
+        sb << '    </div>\n'
+        if( diffLegend ) {
+            sb << '    <div class="dag-legend">\n'
+            sb << '      <span class="lg"><span class="ln eq"></span>Both runs</span>\n'
+            sb << "      <span class=\"lg\"><span class=\"ln rem\"></span>${tag('a')} only (dashed)</span>\n"
+            sb << "      <span class=\"lg\"><span class=\"ln add\"></span>${tag('b')} only</span>\n"
+            if( focus ) {
+                sb << '      <span class="lg" data-view="focus" hidden><span class="bx fold"></span>Unchanged processes, folded (click to show them)</span>\n'
+                final hiddenCount = focus.hidden as int
+                if( hiddenCount )
+                    sb << "      <span class=\"lg\" data-view=\"focus\" hidden>${plural(hiddenCount, 'process', 'processes')} not connected to a change are hidden</span>\n"
+            }
+            sb << '    </div>\n'
+        }
+        sb << '  </div>\n'
+        return sb.toString()
+    }
+
+    /** The node names of an edge list, in first-seen order. */
+    private static Set<String> dagNodes(List<DiffResult.DagEdgeDiff> edges) {
+        final nodes = new LinkedHashSet<String>()
+        edges.each { DiffResult.DagEdgeDiff d ->
+            if( d.from() != null && d.to() != null ) { nodes.add(d.from()); nodes.add(d.to()) }
+        }
+        return nodes
+    }
+
+    /** The process's own name: the last segment of its fully qualified name. */
+    static String shortName(String name) {
+        final i = name.lastIndexOf(':')
+        return i < 0 ? name : name.substring(i + 1)
+    }
+
+    /**
+     * How many leading scope segments every scoped node shares (e.g. 1 for
+     * {@code NFCORE_RNAVAR:...}). Top-level processes (no scope, such as a
+     * pipeline's final {@code MULTIQC}) do not count. Never the process's own
+     * name, so each node keeps at least its short name.
+     */
+    static int commonScopeDepth(Collection<String> names) {
+        List<String> common = null
+        for( String n : names ) {
+            final segs = n.tokenize(':')
+            if( segs.size() < 2 )
+                continue
+            final scope = segs.subList(0, segs.size() - 1)
+            if( common == null ) { common = new ArrayList<String>(scope); continue }
+            int i = 0
+            while( i < common.size() && i < scope.size() && common[i] == scope[i] ) i++
+            common = common.subList(0, i)
+        }
+        return common?.size() ?: 0
+    }
+
+    /** The node's scope (subworkflow path) once the shared prefix is dropped, or ''. */
+    static String scopeOf(String name, int depth) {
+        final segs = name.tokenize(':')
+        if( segs.size() - 1 <= depth )
+            return ''
+        return segs.subList(depth, segs.size() - 1).join(':')
+    }
+
+    /**
+     * The "Changes only" view of the union DAG: the endpoints of every changed
+     * edge are kept; runs of the remaining (unchanged) processes are folded
+     * into one node each, so a changed process still shows what feeds it and
+     * what it feeds. Folding never introduces a cycle. A run of one process is
+     * kept as itself. Processes not connected to any kept node are dropped. Returns {@code null} when this
+     * would not make the graph noticeably smaller.
+     *
+     * @return {@code [edges: List<DagEdgeDiff>, folds: Map<String, List<String>>, hidden: int]}
+     */
+    static Map<String, Object> focusView(List<DiffResult.DagEdgeDiff> edges) {
+        final valid = edges.findAll { DiffResult.DagEdgeDiff d -> d.from() != null && d.to() != null }
+        final all = dagNodes(valid)
+        final keep = new LinkedHashSet<String>()
+        valid.each { DiffResult.DagEdgeDiff d -> if( d.isAdded() || d.isRemoved() ) { keep.add(d.from()); keep.add(d.to()) } }
+        if( keep.isEmpty() )
+            return null
+        // Undirected adjacency among the processes that are not kept.
+        final adj = new LinkedHashMap<String, List<String>>()
+        all.each { String n -> if( !keep.contains(n) ) adj.put(n, new ArrayList<String>()) }
+        valid.each { DiffResult.DagEdgeDiff d ->
+            if( adj.containsKey(d.from()) && adj.containsKey(d.to()) ) {
+                adj.get(d.from()).add(d.to())
+                adj.get(d.to()).add(d.from())
+            }
+        }
+        final rep = new HashMap<String, String>()
+        final folds = new LinkedHashMap<String, List<String>>()
+        int hidden = 0
+        int next = 1
+        final seen = new HashSet<String>()
+        final foldable = new HashSet<String>()
+        adj.keySet().each { String start ->
+            if( seen.contains(start) )
+                return
+            final comp = new ArrayList<String>()
+            final stack = new ArrayDeque<String>([start])
+            seen.add(start)
+            while( !stack.isEmpty() ) {
+                final u = stack.pop()
+                comp.add(u)
+                adj.get(u).each { String v -> if( seen.add(v) ) stack.push(v) }
+            }
+            final compSet = new HashSet<String>(comp)
+            final touches = valid.any { DiffResult.DagEdgeDiff d ->
+                (compSet.contains(d.from()) && keep.contains(d.to())) || (compSet.contains(d.to()) && keep.contains(d.from()))
+            }
+            if( !touches ) {
+                hidden += comp.size()
+                comp.each { String n -> rep.put(n, null) }
+            }
+            else
+                foldable.addAll(comp)
+        }
+        // Fold by contracting edges between unchanged processes, one at a time,
+        // and only when no other path joins the two ends: contracting such an
+        // edge can never close a cycle, so the folded graph stays a DAG and
+        // lays out left to right like the full one. Paths through kept
+        // (changed) processes count too.
+        final succ = new LinkedHashMap<String, Set<String>>()
+        final pred = new HashMap<String, Set<String>>()
+        final members = new LinkedHashMap<String, List<String>>()
+        all.each { String n ->
+            if( rep.containsKey(n) && rep.get(n) == null )
+                return
+            succ.put(n, new LinkedHashSet<String>())
+            pred.put(n, new LinkedHashSet<String>())
+            if( foldable.contains(n) )
+                members.put(n, new ArrayList<String>([n]))
+        }
+        valid.each { DiffResult.DagEdgeDiff d ->
+            if( succ.containsKey(d.from()) && succ.containsKey(d.to()) && d.from() != d.to() ) {
+                succ.get(d.from()).add(d.to())
+                pred.get(d.to()).add(d.from())
+            }
+        }
+        boolean merged = true
+        while( merged ) {
+            merged = false
+            outer:
+            for( String a : new ArrayList<String>(members.keySet()) ) {
+                for( String b : new ArrayList<String>(succ.get(a)) ) {
+                    if( !members.containsKey(b) || otherPath(succ, a, b) )
+                        continue
+                    // Merge b into a.
+                    succ.get(b).each { String x -> pred.get(x).remove(b); if( x != a ) { pred.get(x).add(a); succ.get(a).add(x) } }
+                    pred.get(b).each { String x -> succ.get(x).remove(b); if( x != a ) { succ.get(x).add(a); pred.get(a).add(x) } }
+                    succ.get(a).remove(b)
+                    pred.get(a).remove(b)
+                    succ.remove(b); pred.remove(b)
+                    members.get(a).addAll(members.remove(b))
+                    merged = true
+                    break outer
+                }
+            }
+        }
+        members.each { String root, List<String> ms ->
+            if( ms.size() == 1 ) {
+                rep.put(root, root)
+            }
+            else {
+                final id = DAG_FOLD + (next++)
+                folds.put(id, ms)
+                ms.each { String n -> rep.put(n, id) }
+            }
+        }
+        final out = new ArrayList<DiffResult.DagEdgeDiff>()
+        final dedup = new HashSet<String>()
+        valid.each { DiffResult.DagEdgeDiff d ->
+            final f = keep.contains(d.from()) ? d.from() : rep.get(d.from())
+            final t = keep.contains(d.to()) ? d.to() : rep.get(d.to())
+            if( f == null || t == null || f == t )
+                return
+            if( !dedup.add("${f}\n${t}\n${d.kind}".toString()) )
+                return
+            out.add(f == d.from() && t == d.to() ? d
+                    : new DiffResult.DagEdgeDiff(edge: new DiffResult.DagEdge(from: f, to: t), kind: d.kind))
+        }
+        final shown = dagNodes(out).size()
+        if( shown > all.size() - 2 )
+            return null
+        return [edges: out, folds: folds, hidden: hidden] as Map<String, Object>
+    }
+
+    /** Whether {@code b} can be reached from {@code a} other than by the direct edge. */
+    private static boolean otherPath(Map<String, Set<String>> succ, String a, String b) {
+        final seen = new HashSet<String>()
+        final stack = new ArrayDeque<String>()
+        succ.get(a).each { String s -> if( s != b && seen.add(s) ) stack.push(s) }
+        while( !stack.isEmpty() ) {
+            final u = stack.pop()
+            if( u == b )
+                return true
+            succ.get(u).each { String v -> if( seen.add(v) ) stack.push(v) }
+        }
+        return false
+    }
+
+    /**
+     * One SVG node-link diagram. Nodes found only in Run B are laid out in a
+     * band below the shared graph, so the B-only wiring loops down to them and
+     * never hides a dashed A-only edge. Layout is a longest-path layering
+     * (columns = topological depth), computed here so the SVG needs no JS or
+     * external libs. Nodes and edges carry {@code data-n} / {@code data-f} /
+     * {@code data-t} indices so the report's script can trace a process's
+     * upstream and downstream wiring.
+     */
+    private String dagSvgElement(List<DiffResult.DagEdgeDiff> edges, boolean diffLegend,
+                                 Map<String, List<String>> folds, int depth, String view, boolean hidden) {
         final nodes = new LinkedHashSet<String>()
         final succ = new LinkedHashMap<String, List<String>>()
         final indeg = new HashMap<String, Integer>()
@@ -1672,6 +1921,29 @@ ${body}      </div>
         if( nodes.isEmpty() )
             return ''
         final statusOf = { String n -> (inA.contains(n) && inB.contains(n)) ? 'eq' : (inB.contains(n) ? 'add' : 'rem') }
+
+        // Labels: the short name, with the scope (subworkflow) on a second line.
+        final title = new HashMap<String, String>()
+        final scope = new HashMap<String, String>()
+        nodes.each { String n ->
+            if( folds.containsKey(n) ) {
+                final members = folds.get(n)
+                title.put(n, "${members.size()} unchanged".toString())
+                scope.put(n, 'processes')
+            }
+            else {
+                title.put(n, shortName(n))
+                scope.put(n, scopeOf(n, depth))
+            }
+        }
+        final longest = (title.values().collect { String s -> s.length() }.max() ?: 0) as int
+        final nodeW = Math.max(DAG_NODE_W, Math.min(DAG_NODE_W_MAX, (Math.ceil(longest * DAG_CH) as int) + 22))
+        final twoLines = scope.values().any { String s -> s }
+        final nodeH = twoLines ? DAG_NODE_H2 : DAG_NODE_H
+        final colW = nodeW + DAG_COL_GAP
+        final rowH = nodeH + DAG_ROW_GAP
+        final maxCh = ((nodeW - 14) / DAG_CH) as int
+        final maxChSm = ((nodeW - 14) / DAG_CH_SM) as int
 
         // Longest-path layering (Kahn). Nodes left by a stray cycle keep layer 0.
         final layer = new HashMap<String, Integer>()
@@ -1709,30 +1981,33 @@ ${body}      </div>
         final maxLayer = layer.values().max()
         final pos = new HashMap<String, int[]>()
         mainBy.each { Integer l, List<String> ns ->
-            ns.eachWithIndex { String n, Integer r -> pos.put(n, [DAG_MARGIN + l * DAG_COL_W, DAG_MARGIN + r * DAG_ROW_H] as int[]) }
+            ns.eachWithIndex { String n, Integer r -> pos.put(n, [DAG_MARGIN + l * colW, DAG_MARGIN + r * rowH] as int[]) }
         }
-        final lowTop = DAG_MARGIN + mainRows * DAG_ROW_H + (mainRows ? 12 : 0)
+        final lowTop = DAG_MARGIN + mainRows * rowH + (mainRows ? 12 : 0)
         lowBy.each { Integer l, List<String> ns ->
-            ns.eachWithIndex { String n, Integer r -> pos.put(n, [DAG_MARGIN + l * DAG_COL_W, lowTop + r * DAG_ROW_H] as int[]) }
+            ns.eachWithIndex { String n, Integer r -> pos.put(n, [DAG_MARGIN + l * colW, lowTop + r * rowH] as int[]) }
         }
         final totalRows = mainRows + lowRows
-        final w = DAG_MARGIN + maxLayer * DAG_COL_W + DAG_NODE_W + DAG_MARGIN
-        final h = DAG_MARGIN * 2 + Math.max(0, totalRows - 1) * DAG_ROW_H + DAG_NODE_H + (lowRows && mainRows ? 12 : 0)
+        final w = DAG_MARGIN + maxLayer * colW + nodeW + DAG_MARGIN
+        final h = DAG_MARGIN * 2 + Math.max(0, totalRows - 1) * rowH + nodeH + (lowRows && mainRows ? 12 : 0)
+        final idx = new HashMap<String, Integer>()
+        nodes.eachWithIndex { String n, int i -> idx.put(n, i) }
+        // Marker ids must be unique in the page: a marker inside a hidden SVG
+        // does not paint, so one shared id would drop the other views' arrows.
+        final mid = "dag${++dagSeq}"
 
         final svg = new StringBuilder()
-        svg << "  <div class=\"dag-graph\">\n"
-        svg << "    <svg class=\"dag-svg\" viewBox=\"0 0 ${w} ${h}\" width=\"${w}\" height=\"${h}\" role=\"img\" aria-label=\"Process wiring diagram\">\n"
+        svg << "    <svg class=\"dag-svg\" data-view=\"${view}\"${hidden ? ' hidden' : ''} viewBox=\"0 0 ${w} ${h}\" width=\"${w}\" height=\"${h}\" role=\"img\" aria-label=\"Process wiring diagram\">\n"
         svg << '      <defs>\n'
-        svg << '        <marker id="dag-arr-eq" markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto" markerUnits="userSpaceOnUse"><path class="dag-ah eq" d="M0,0 L7,3 L0,6 Z"/></marker>\n'
-        svg << '        <marker id="dag-arr-add" markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto" markerUnits="userSpaceOnUse"><path class="dag-ah add" d="M0,0 L7,3 L0,6 Z"/></marker>\n'
-        svg << '        <marker id="dag-arr-rem" markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto" markerUnits="userSpaceOnUse"><path class="dag-ah rem" d="M0,0 L7,3 L0,6 Z"/></marker>\n'
+        ['eq', 'add', 'rem'].each { String c ->
+            svg << "        <marker id=\"${mid}-${c}\" markerWidth=\"9\" markerHeight=\"9\" refX=\"7\" refY=\"3\" orient=\"auto\" markerUnits=\"userSpaceOnUse\"><path class=\"dag-ah ${c}\" d=\"M0,0 L7,3 L0,6 Z\"/></marker>\n"
+        }
         svg << '      </defs>\n'
 
         // Edges first, so nodes paint on top. B-only edges last, so a dashed
-        // A-only edge is never painted over.
-        // Edges in the style of the design artboard: straight between nodes
-        // on one row; between rows an S-bend next to the lower node's side,
-        // then a straight run, so B's new wiring visibly loops down.
+        // A-only edge is never painted over. Straight between nodes on one row;
+        // between rows an S-bend next to the lower node's side, then a straight
+        // run, so B's new wiring visibly loops down.
         final edgeLabels = new StringBuilder()
         final ordEdges = new ArrayList<DiffResult.DagEdgeDiff>(edges.findAll { DiffResult.DagEdgeDiff d -> !d.isAdded() })
         ordEdges.addAll(edges.findAll { DiffResult.DagEdgeDiff d -> d.isAdded() })
@@ -1742,10 +2017,11 @@ ${body}      </div>
             if( pf == null || pt == null )
                 return
             final cls = d.isAdded() ? 'add' : (d.isRemoved() ? 'rem' : 'eq')
-            final int x1 = pf[0] + DAG_NODE_W
+            final ft = "data-f=\"${idx.get(d.from())}\" data-t=\"${idx.get(d.to())}\""
+            final int x1 = pf[0] + nodeW
             final int x2 = pt[0] - 2
-            final int m1 = pf[1] + (DAG_NODE_H / 2 as int)
-            final int m2 = pt[1] + (DAG_NODE_H / 2 as int)
+            final int m1 = pf[1] + (nodeH / 2 as int)
+            final int m2 = pt[1] + (nodeH / 2 as int)
             String path
             if( x2 <= x1 + 8 ) {
                 // Backward or overlapping (a stray cycle): a plain curve.
@@ -1754,7 +2030,7 @@ ${body}      </div>
             else if( m1 == m2 ) {
                 path = "M${x1},${m1} L${x2},${m2}"
                 if( diffLegend && cls == 'rem' && x2 - x1 > 70 )
-                    edgeLabels << "      <text class=\"dag-elbl rem\" x=\"${(x1 + x2) / 2 as int}\" y=\"${m1 - 8}\" text-anchor=\"middle\">A only</text>\n"
+                    edgeLabels << "      <text class=\"dag-elbl rem\" ${ft} x=\"${(x1 + x2) / 2 as int}\" y=\"${m1 - 8}\" text-anchor=\"middle\">A only</text>\n"
             }
             else {
                 final int off = 9
@@ -1771,33 +2047,44 @@ ${body}      </div>
                     path = "M${x1},${m1} L${x2 - cw},${m1} C${x2 - hw},${m1} ${x2 - hw},${y2} ${x2},${y2}"
                 }
             }
-            svg << "      <path class=\"dag-edge ${cls}\" d=\"${path}\" marker-end=\"url(#dag-arr-${cls})\"/>\n"
+            svg << "      <path class=\"dag-edge ${cls}\" ${ft} d=\"${path}\" marker-end=\"url(#${mid}-${cls})\"/>\n"
         }
         svg << edgeLabels
 
         nodes.each { String n ->
             final p = pos.get(n)
+            final fold = folds.containsKey(n)
             final status = statusOf(n)
-            final label = n.length() > 20 ? n.substring(0, 19) + '…' : n
-            final cx = p[0] + (DAG_NODE_W / 2 as int)
-            final cy = p[1] + (DAG_NODE_H / 2 as int) + 4
-            svg << "      <g class=\"dag-node ${status}\">"
-            svg << "<title>${esc(n)}</title>"
-            svg << "<rect x=\"${p[0]}\" y=\"${p[1]}\" width=\"${DAG_NODE_W}\" height=\"${DAG_NODE_H}\" rx=\"7\"/>"
-            svg << "<text x=\"${cx}\" y=\"${cy}\" text-anchor=\"middle\">${esc(label)}</text></g>\n"
+            final i = idx.get(n)
+            final cx = p[0] + (nodeW / 2 as int)
+            final main = clipEnd(title.get(n), maxCh)
+            final sub = clipStart(scope.get(n), maxChSm)
+            final String tip = fold ? "${folds.get(n).size()} unchanged processes (click to show them):\n".toString() + folds.get(n).join("\n") : n
+            svg << "      <g class=\"dag-node ${status}${fold ? ' fold' : ''}\" data-n=\"${i}\" tabindex=\"0\">"
+            svg << "<title>${esc(tip)}</title>"
+            svg << "<rect x=\"${p[0]}\" y=\"${p[1]}\" width=\"${nodeW}\" height=\"${nodeH}\" rx=\"7\"/>"
+            if( sub ) {
+                svg << "<text x=\"${cx}\" y=\"${p[1] + 18}\" text-anchor=\"middle\">${esc(main)}</text>"
+                svg << "<text class=\"dag-scope\" x=\"${cx}\" y=\"${p[1] + 32}\" text-anchor=\"middle\">${esc(sub)}</text></g>\n"
+            }
+            else {
+                svg << "<text x=\"${cx}\" y=\"${p[1] + (nodeH / 2 as int) + 4}\" text-anchor=\"middle\">${esc(main)}</text></g>\n"
+            }
             if( diffLegend && status != 'eq' )
-                svg << "      <text class=\"dag-elbl ${status}\" x=\"${cx}\" y=\"${p[1] - 6}\" text-anchor=\"middle\">${status == 'add' ? 'B only' : 'A only'}</text>\n"
+                svg << "      <text class=\"dag-elbl ${status}\" data-n=\"${i}\" x=\"${cx}\" y=\"${p[1] - 6}\" text-anchor=\"middle\">${status == 'add' ? 'B only' : 'A only'}</text>\n"
         }
         svg << '    </svg>\n'
-        if( diffLegend ) {
-            svg << '    <div class="dag-legend">\n'
-            svg << '      <span class="lg"><span class="ln eq"></span>Both runs</span>\n'
-            svg << "      <span class=\"lg\"><span class=\"ln rem\"></span>${tag('a')} only (dashed)</span>\n"
-            svg << "      <span class=\"lg\"><span class=\"ln add\"></span>${tag('b')} only</span>\n"
-            svg << '    </div>\n'
-        }
-        svg << '  </div>\n'
         return svg.toString()
+    }
+
+    /** {@code s}, cut to {@code max} characters with a trailing ellipsis. */
+    private static String clipEnd(String s, int max) {
+        return s.length() <= max ? s : s.substring(0, Math.max(1, max - 1)) + '…'
+    }
+
+    /** {@code s}, cut to its last {@code max} characters with a leading ellipsis. */
+    private static String clipStart(String s, int max) {
+        return s.length() <= max ? s : '…' + s.substring(s.length() - Math.max(1, max - 1))
     }
 
     // ----------------------------------------------------------------- tasks
@@ -2478,9 +2765,32 @@ html:not([data-theme="light"]) .rp-tri{fill:var(--bg)}
 .rp-row.better .rp-pill{fill:var(--fast-bg)} .rp-row.better .rp-ico{fill:var(--fast)} .rp-row.better .rp-verdict{fill:var(--fast)}
 .rp-legend{display:flex;flex-wrap:wrap;gap:18px;padding:9px 16px;border-top:1px solid var(--line);background:var(--bg2);font-size:13px}
 /* DAG */
-.dag-graph{overflow-x:auto;border:1px solid var(--line);border-radius:var(--radius);background:var(--panel);padding:16px;margin-bottom:16px}
-.dag-svg{display:block;max-width:100%;height:auto}
+.dag-graph{border:1px solid var(--line);border-radius:var(--radius);background:var(--panel);padding:16px;margin-bottom:16px;min-width:0}
+.dag-view{overflow:auto;max-height:72vh;overscroll-behavior:contain}
+.dag-view.panning{cursor:grabbing;user-select:none}
+.dag-svg{display:block;flex:none}
+.dag-svg[hidden]{display:none}
+.dag-tools{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin:-4px 0 12px}
+.dag-tools[hidden]{display:none}
+.dag-tools .seg{display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--bg2)}
+.dag-tools button{font:600 12.5px var(--sans);color:var(--txt);background:none;border:0;border-right:1px solid var(--line);padding:5px 10px;cursor:pointer;min-width:30px}
+.dag-tools button:last-child{border-right:0}
+.dag-tools button:hover{background:var(--panel)}
+.dag-tools button.on{background:var(--panel);box-shadow:inset 0 -2px 0 var(--txt)}
+.dag-tools button:focus-visible{outline:2px solid var(--b);outline-offset:-2px}
+.dag-pct{font:600 12px var(--mono);color:var(--muted);min-width:44px;text-align:center;border-right:1px solid var(--line);padding:5px 4px}
+.dag-hint{font-size:12px;color:var(--muted)}
+.dag-node{cursor:pointer}
+.dag-node:focus{outline:none}
+.dag-node:focus-visible rect{stroke:var(--txt);stroke-width:2.5}
 .dag-node rect{fill:var(--panel);stroke:var(--line2);stroke-width:1.5}
+.dag-node.fold rect{fill:var(--bg2);stroke:var(--line2);stroke-dasharray:2 3}
+.dag-node.fold text{fill:var(--muted)}
+.dag-node .dag-scope{fill:var(--muted);font:500 9.5px var(--mono)}
+.dag-svg .dag-node,.dag-svg .dag-edge,.dag-svg .dag-elbl{transition:opacity .12s}
+.dag-svg.hl .dag-node:not(.on),.dag-svg.hl .dag-edge:not(.on),.dag-svg.hl .dag-elbl:not(.on){opacity:.15}
+.dag-svg.hl .dag-edge.on{stroke-width:2.6}
+.dag-node.sel rect{stroke:var(--txt);stroke-width:2.5}
 .dag-node.add rect{fill:var(--b2);stroke:var(--b);stroke-width:2}
 .dag-node.rem rect{fill:var(--a2);stroke:var(--a);stroke-width:2;stroke-dasharray:5 3}
 .dag-node text{fill:var(--txt);font:700 11px var(--mono)}
@@ -2497,6 +2807,9 @@ html:not([data-theme="light"]) .rp-tri{fill:var(--bg)}
 .dag-legend .ln.eq{border-color:var(--muted)}
 .dag-legend .ln.add{border-color:var(--b)}
 .dag-legend .ln.rem{border-top-style:dashed;border-color:var(--a)}
+.dag-legend .lg[hidden]{display:none}
+.dag-legend .bx{width:20px;height:12px;border-radius:3px;display:inline-block}
+.dag-legend .bx.fold{background:var(--bg2);border:1.5px dashed var(--line2)}
 .foot{text-align:center;color:var(--muted);padding:26px 30px 30px;border-top:1px solid var(--line);font-size:13px}
 .foot-sub{margin-top:6px;font-size:12.5px;color:var(--muted)}
 .foot-sub strong{color:var(--txt)}
@@ -2756,6 +3069,143 @@ document.addEventListener('click', function(e){
         panels.forEach(function(p){ p.classList.toggle('is-active', p.getAttribute('data-tab') === which); });
       });
     });
+  });
+})();
+// Wiring diagrams: zoom (buttons, Ctrl/Cmd + wheel), drag to pan, the
+// "Changes only" / "Full graph" switch, and tracing a process's upstream and
+// downstream wiring on hover / click. Without this script each graph is
+// shown at its natural size in a scrolling box.
+(function(){
+  var MIN = 0.1, MAX = 2.5, STEP = 1.25;
+  document.querySelectorAll('.dag-graph').forEach(function(g){
+    var tools = g.querySelector('.dag-tools'), view = g.querySelector('.dag-view');
+    if(!tools || !view) return;
+    tools.hidden = false;
+    var pct = tools.querySelector('.dag-pct');
+    var scale = 1, auto = true, ready = false;
+    function cur(){ return view.querySelector('svg.dag-svg:not([hidden])'); }
+    function nat(s){ return [+s.getAttribute('width'), +s.getAttribute('height')]; }
+    function fitScale(){ var s = cur(); return s ? Math.min(1, (view.clientWidth - 2) / nat(s)[0]) : 1; }
+    function apply(){
+      var s = cur(); if(!s) return;
+      var n = nat(s);
+      s.style.width = Math.round(n[0] * scale) + 'px';
+      s.style.height = Math.round(n[1] * scale) + 'px';
+      pct.textContent = Math.round(scale * 100) + '%';
+    }
+    // Fit the width when the labels stay readable that way, else actual size.
+    function reset(){
+      if(!view.clientWidth) return;
+      var f = fitScale();
+      scale = f >= 0.6 ? f : 1; auto = true; ready = true; apply();
+    }
+    function zoomTo(s, cx, cy){
+      s = Math.max(MIN, Math.min(MAX, s));
+      if(cx == null){ cx = view.clientWidth / 2; cy = view.clientHeight / 2; }
+      var ratio = s / scale, x = view.scrollLeft + cx, y = view.scrollTop + cy;
+      scale = s; auto = false; apply();
+      view.scrollLeft = x * ratio - cx; view.scrollTop = y * ratio - cy;
+    }
+    function setView(v){
+      // SVG elements have no .hidden property: set the attribute itself.
+      view.querySelectorAll('svg.dag-svg').forEach(function(s){ s.toggleAttribute('hidden', s.getAttribute('data-view') !== v); });
+      g.querySelectorAll('.dag-legend [data-view]').forEach(function(e){ e.hidden = e.getAttribute('data-view') !== v; });
+      tools.querySelectorAll('.dag-v').forEach(function(b){
+        var on = b.getAttribute('data-v') === v;
+        b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      });
+      view.scrollLeft = 0; view.scrollTop = 0;
+      reset();
+    }
+    g.dagReset = function(){ if(!ready) reset(); };
+    tools.addEventListener('click', function(e){
+      var b = e.target.closest('button'); if(!b) return;
+      var z = b.getAttribute('data-z'), v = b.getAttribute('data-v');
+      if(v) setView(v);
+      else if(z === 'in') zoomTo(scale * STEP);
+      else if(z === 'out') zoomTo(scale / STEP);
+      else if(z === 'fit') { zoomTo(fitScale()); auto = true; }
+      else if(z === 'one') zoomTo(1);
+    });
+    view.addEventListener('wheel', function(e){
+      if(!(e.ctrlKey || e.metaKey)) return;
+      e.preventDefault();
+      var r = view.getBoundingClientRect();
+      zoomTo(scale * Math.pow(1.0018, -e.deltaY), e.clientX - r.left, e.clientY - r.top);
+    }, { passive: false });
+    // Drag the background to pan (mouse only; touch scrolls natively).
+    var drag = null, moved = false;
+    view.addEventListener('pointerdown', function(e){
+      if(e.pointerType !== 'mouse' || e.button !== 0) return;
+      drag = { x: e.clientX, y: e.clientY, l: view.scrollLeft, t: view.scrollTop }; moved = false;
+    });
+    window.addEventListener('pointermove', function(e){
+      if(!drag) return;
+      var dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+      if(!moved && Math.abs(dx) + Math.abs(dy) < 5) return;
+      moved = true; view.classList.add('panning');
+      view.scrollLeft = drag.l - dx; view.scrollTop = drag.t - dy;
+    });
+    window.addEventListener('pointerup', function(){ drag = null; view.classList.remove('panning'); });
+    var resizeT;
+    window.addEventListener('resize', function(){
+      clearTimeout(resizeT);
+      resizeT = setTimeout(function(){ if(auto && view.clientWidth) reset(); }, 120);
+    });
+
+    // Trace: a process plus everything upstream and downstream of it.
+    view.querySelectorAll('svg.dag-svg').forEach(function(svg){
+      var fwd = {}, back = {}, pinned = null;
+      svg.querySelectorAll('.dag-edge').forEach(function(e){
+        var f = e.getAttribute('data-f'), t = e.getAttribute('data-t');
+        (fwd[f] = fwd[f] || []).push(t); (back[t] = back[t] || []).push(f);
+      });
+      function walk(start, adj){
+        var seen = {}, stack = [start];
+        seen[start] = true;
+        while(stack.length){ (adj[stack.pop()] || []).forEach(function(v){ if(!seen[v]){ seen[v] = true; stack.push(v); } }); }
+        return seen;
+      }
+      function show(n){
+        svg.querySelectorAll('.on,.sel').forEach(function(e){ e.classList.remove('on', 'sel'); });
+        if(n == null){ svg.classList.remove('hl'); return; }
+        var up = walk(n, back), down = walk(n, fwd);
+        svg.classList.add('hl');
+        svg.querySelectorAll('[data-n]').forEach(function(e){
+          var i = e.getAttribute('data-n'); if(up[i] || down[i]) e.classList.add('on');
+        });
+        svg.querySelectorAll('[data-f]').forEach(function(e){
+          var f = e.getAttribute('data-f'), t = e.getAttribute('data-t');
+          if((up[f] && up[t]) || (down[f] && down[t])) e.classList.add('on');
+        });
+        var node = svg.querySelector('.dag-node[data-n="' + n + '"]');
+        if(node) node.classList.add('sel');
+      }
+      function nodeOf(e){ return e.target.closest && e.target.closest('.dag-node'); }
+      svg.addEventListener('mouseover', function(e){ var nd = nodeOf(e); if(nd && pinned == null) show(nd.getAttribute('data-n')); });
+      svg.addEventListener('mouseout', function(e){ var nd = nodeOf(e); if(nd && pinned == null) show(null); });
+      svg.addEventListener('focusin', function(e){ var nd = nodeOf(e); if(nd && pinned == null) show(nd.getAttribute('data-n')); });
+      svg.addEventListener('focusout', function(){ if(pinned == null) show(null); });
+      function activate(nd){
+        if(nd && nd.classList.contains('fold')){ pinned = null; show(null); setView('full'); return; }
+        var n = nd ? nd.getAttribute('data-n') : null;
+        pinned = (n != null && n !== pinned) ? n : null;
+        show(pinned != null ? pinned : null);
+      }
+      svg.addEventListener('click', function(e){ if(moved) return; activate(nodeOf(e)); });
+      svg.addEventListener('keydown', function(e){
+        var nd = nodeOf(e);
+        if(nd && (e.key === 'Enter' || e.key === ' ')){ e.preventDefault(); activate(nd); }
+        else if(e.key === 'Escape'){ pinned = null; show(null); }
+      });
+    });
+
+    if(tools.querySelector('.dag-v[data-v="focus"]')) setView('focus'); else reset();
+  });
+  // A graph inside a hidden tab has no width yet: size it when its tab opens.
+  document.addEventListener('click', function(e){
+    if(!e.target.closest || !e.target.closest('.tabset .tab')) return;
+    document.querySelectorAll('.tab-panel.is-active .dag-graph').forEach(function(g){ if(g.dagReset) g.dagReset(); });
   });
 })();
 '''
