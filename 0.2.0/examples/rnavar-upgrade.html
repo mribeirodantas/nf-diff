@@ -362,9 +362,32 @@ html:not([data-theme="light"]) .rp-tri{fill:var(--bg)}
 .rp-row.better .rp-pill{fill:var(--fast-bg)} .rp-row.better .rp-ico{fill:var(--fast)} .rp-row.better .rp-verdict{fill:var(--fast)}
 .rp-legend{display:flex;flex-wrap:wrap;gap:18px;padding:9px 16px;border-top:1px solid var(--line);background:var(--bg2);font-size:13px}
 /* DAG */
-.dag-graph{overflow-x:auto;border:1px solid var(--line);border-radius:var(--radius);background:var(--panel);padding:16px;margin-bottom:16px}
-.dag-svg{display:block;max-width:100%;height:auto}
+.dag-graph{border:1px solid var(--line);border-radius:var(--radius);background:var(--panel);padding:16px;margin-bottom:16px;min-width:0}
+.dag-view{overflow:auto;max-height:72vh;overscroll-behavior:contain}
+.dag-view.panning{cursor:grabbing;user-select:none}
+.dag-svg{display:block;flex:none}
+.dag-svg[hidden]{display:none}
+.dag-tools{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin:-4px 0 12px}
+.dag-tools[hidden]{display:none}
+.dag-tools .seg{display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--bg2)}
+.dag-tools button{font:600 12.5px var(--sans);color:var(--txt);background:none;border:0;border-right:1px solid var(--line);padding:5px 10px;cursor:pointer;min-width:30px}
+.dag-tools button:last-child{border-right:0}
+.dag-tools button:hover{background:var(--panel)}
+.dag-tools button.on{background:var(--panel);box-shadow:inset 0 -2px 0 var(--txt)}
+.dag-tools button:focus-visible{outline:2px solid var(--b);outline-offset:-2px}
+.dag-pct{font:600 12px var(--mono);color:var(--muted);min-width:44px;text-align:center;border-right:1px solid var(--line);padding:5px 4px}
+.dag-hint{font-size:12px;color:var(--muted)}
+.dag-node{cursor:pointer}
+.dag-node:focus{outline:none}
+.dag-node:focus-visible rect{stroke:var(--txt);stroke-width:2.5}
 .dag-node rect{fill:var(--panel);stroke:var(--line2);stroke-width:1.5}
+.dag-node.fold rect{fill:var(--bg2);stroke:var(--line2);stroke-dasharray:2 3}
+.dag-node.fold text{fill:var(--muted)}
+.dag-node .dag-scope{fill:var(--muted);font:500 9.5px var(--mono)}
+.dag-svg .dag-node,.dag-svg .dag-edge,.dag-svg .dag-elbl{transition:opacity .12s}
+.dag-svg.hl .dag-node:not(.on),.dag-svg.hl .dag-edge:not(.on),.dag-svg.hl .dag-elbl:not(.on){opacity:.15}
+.dag-svg.hl .dag-edge.on{stroke-width:2.6}
+.dag-node.sel rect{stroke:var(--txt);stroke-width:2.5}
 .dag-node.add rect{fill:var(--b2);stroke:var(--b);stroke-width:2}
 .dag-node.rem rect{fill:var(--a2);stroke:var(--a);stroke-width:2;stroke-dasharray:5 3}
 .dag-node text{fill:var(--txt);font:700 11px var(--mono)}
@@ -381,6 +404,9 @@ html:not([data-theme="light"]) .rp-tri{fill:var(--bg)}
 .dag-legend .ln.eq{border-color:var(--muted)}
 .dag-legend .ln.add{border-color:var(--b)}
 .dag-legend .ln.rem{border-top-style:dashed;border-color:var(--a)}
+.dag-legend .lg[hidden]{display:none}
+.dag-legend .bx{width:20px;height:12px;border-radius:3px;display:inline-block}
+.dag-legend .bx.fold{background:var(--bg2);border:1.5px dashed var(--line2)}
 .foot{text-align:center;color:var(--muted);padding:26px 30px 30px;border-top:1px solid var(--line);font-size:13px}
 .foot-sub{margin-top:6px;font-size:12.5px;color:var(--muted)}
 .foot-sub strong{color:var(--txt)}
@@ -461,7 +487,7 @@ html:not([data-theme="light"]) .rp-tri{fill:var(--bg)}
   <a href="#inputs"><span class="nav-label">Inputs</span><span class="nav-count" title="29 differences"><svg class="warn-ico" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 2 20h20L12 3z"/><path d="M12 10v4M12 17.5v.01"/></svg>29</span></a>
   <a href="#logs"><span class="nav-label">Logs</span><span class="nav-count" title="16 differences"><svg class="warn-ico" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 2 20h20L12 3z"/><path d="M12 10v4M12 17.5v.01"/></svg>16</span></a>
   <a href="#dag"><span class="nav-label">Wiring</span><span class="nav-count" title="27 differences"><svg class="warn-ico" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 2 20h20L12 3z"/><path d="M12 10v4M12 17.5v.01"/></svg>27</span></a>
-  <div class="nav-foot"><button class="theme-switch" id="theme-toggle" type="button" role="switch" aria-checked="false" aria-label="Dark theme" title="Light / dark theme"><span class="ts-ico ts-sun"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></span><span class="ts-track"><span class="ts-knob"></span></span><span class="ts-ico ts-moon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></span></button><a class="nav-ver" href="https://mribeirodantas.github.io/nf-diff/" target="_blank" rel="noopener noreferrer">nf-diff v1.0.0</a></div>
+  <div class="nav-foot"><button class="theme-switch" id="theme-toggle" type="button" role="switch" aria-checked="false" aria-label="Dark theme" title="Light / dark theme"><span class="ts-ico ts-sun"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></span><span class="ts-track"><span class="ts-knob"></span></span><span class="ts-ico ts-moon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></span></button><a class="nav-ver" href="https://mribeirodantas.github.io/nf-diff/" target="_blank" rel="noopener noreferrer">nf-diff v1.0.1-dev</a></div>
 </nav>
 <div class="main">
 <main class="wrap">
@@ -637,7 +663,7 @@ html:not([data-theme="light"]) .rp-tri{fill:var(--bg)}
   </div>
   <div class="about"><div class="about-in"><div class="about-box"><ul><li>The resolved config of each run, as <code>key = value</code> lines.</li><li>Changed words are highlighted.</li><li>Identical keys are folded.</li></ul><p>Resolved from the current on-disk config files under <code>.</code>, applying each run&#39;s <code>-profile</code>, <code>-c</code> and <code>-C</code> options, <code>--params</code> and <code>-params-file</code> (plus the pipeline&#39;s own config for remote pipelines). This is not a snapshot of the config at launch time.</p></div></div></div>
       <div class="dv">
-        <div class="dv-inline code"><div class="hunk-sep">@@ -7,1 +7,1 @@</div><div class="cl del"><span class="ln">7</span><span class="ln"></span><span class="gutter">A</span><span class="lt">dag.file = results-1.<mark>2.</mark>3/pipeline_info/pipeline_dag_2026-12-07_15-56-<mark>09</mark>.html</span></div><div class="cl ins"><span class="ln"></span><span class="ln">7</span><span class="gutter">B</span><span class="lt">dag.file = results-1.3<mark>.0</mark>/pipeline_info/pipeline_dag_2026-12-07_15-56-<mark>10</mark>.html</span></div><div class="hunk-sep">@@ -23,1 +23,1 @@</div><div class="cl del"><span class="ln">23</span><span class="ln"></span><span class="gutter">A</span><span class="lt">manifest.nextflowVersion = !&gt;=25.10.<mark>2</mark></span></div><div class="cl ins"><span class="ln"></span><span class="ln">23</span><span class="gutter">B</span><span class="lt">manifest.nextflowVersion = !&gt;=25.10.<mark>4</mark></span></div><div class="hunk-sep">@@ -24,1 +24,1 @@</div><div class="cl del"><span class="ln">24</span><span class="ln"></span><span class="gutter">A</span><span class="lt">manifest.version = 1.<mark>2.</mark>3</span></div><div class="cl ins"><span class="ln"></span><span class="ln">24</span><span class="gutter">B</span><span class="lt">manifest.version = 1.3<mark>.0</mark></span></div><div class="hunk-sep">@@ -26,1 +26,1 @@</div><div class="cl del"><span class="ln">26</span><span class="ln"></span><span class="gutter">A</span><span class="lt">outputDir = results-1.<mark>2.</mark>3</span></div><div class="cl ins"><span class="ln"></span><span class="ln">26</span><span class="gutter">B</span><span class="lt">outputDir = results-1.3<mark>.0</mark></span></div><div class="hunk-sep">@@ -32,1 +32,1 @@</div><div class="cl del"><span class="ln">32</span><span class="ln"></span><span class="gutter">A</span><span class="lt">process.errorStrategy = { task.exitStatus in ((130..145) + 104 + 175) ? &#39;retry&#39; : &#39;finish&#39; }</span></div><div class="cl ins"><span class="ln"></span><span class="ln">32</span><span class="gutter">B</span><span class="lt">process.errorStrategy = { task.exitStatus in ((130..145) + 104 + <mark>(</mark>175<mark>..177)</mark>) ? &#39;retry&#39; : &#39;finish&#39; }</span></div><div class="hunk-sep">@@ -32,0 +60,1 @@</div><div class="cl ins"><span class="ln"></span><span class="ln">60</span><span class="gutter">B</span><span class="lt">process.withName:.*:BAM_MARKDUPLICATES_PICARD:BAM_STATS_SAMTOOLS:SAMTOOLS_.*.ext.prefix = { &quot;${meta.id}.md&quot; }</span></div><div class="hunk-sep">@@ -60,1 +60,0 @@</div><div class="cl del"><span class="ln">60</span><span class="ln"></span><span class="gutter">A</span><span class="lt">process.withName:.*:BAM_MARKDUPLICATES_PICARD:SAMTOOLS_INDEX.ext.args = { params.bam_csi_index ? &#39;-c&#39; : &#39;&#39; }</span></div><div class="hunk-sep">@@ -62,1 +60,0 @@</div><div class="cl del"><span class="ln">62</span><span class="ln"></span><span class="gutter">A</span><span class="lt">process.withName:.*:BAM_MARKDUPLICATES_PICARD:SAMTOOLS_INDEX.publishDir.enabled = true</span></div><div class="hunk-sep">@@ -62,0 +65,1 @@</div><div class="cl ins"><span class="ln"></span><span class="ln">65</span><span class="gutter">B</span><span class="lt">process.withName:.*:BAM_SORT_STATS_SAMTOOLS_GENOME:BAM_STATS_SAMTOOLS:SAMTOOLS_.*.ext.prefix = { &quot;${meta.id}.aligned&quot; }</span></div><div class="hunk-sep">@@ -66,1 +65,0 @@</div><div class="cl del"><span class="ln">66</span><span class="ln"></span><span class="gutter">A</span><span class="lt">process.withName:.*:FASTQ_ALIGN_STAR:BAM_SORT_STATS_SAMTOOLS_GENOME:SAMTOOLS_INDEX.ext.args = { params.bam_csi_index ? &#39;-c&#39; : &#39;&#39; }</span></div><div class="hunk-sep">@@ -67,1 +66,1 @@</div><div class="cl del"><span class="ln">67</span><span class="ln"></span><span class="gutter">A</span><span class="lt">process.withName:.*:FASTQ_ALIGN_STAR:BAM_SORT_STATS_SAMTOOLS_GENOME:SAMTOOLS_INDEX.ext.prefix = {&quot;${meta.id}.aligned&quot; }</span></div><div class="cl ins"><span class="ln"></span><span class="ln">66</span><span class="gutter">B</span><span class="lt">process.withName:.*:FASTQ_ALIGN_STAR:BAM_SORT_STATS_SAMTOOLS_GENOME:SAMTOOLS_INDEX.ext.prefix = {<mark> </mark>&quot;${meta.id}.aligned&quot; }</span></div><div class="hunk-sep">@@ -67,0 +76,1 @@</div><div class="cl ins"><span class="ln"></span><span class="ln">76</span><span class="gutter">B</span><span class="lt">process.withName:.*:RECALIBRATE:BAM_STATS_SAMTOOLS:SAMTOOLS_.*.ext.prefix = { &quot;${meta.id}.recal&quot; }</span></div><div class="hunk-sep">@@ -77,1 +76,0 @@</div><div class="cl del"><span class="ln">77</span><span class="ln"></span><span class="gutter">A</span><span class="lt">process.withName:.*:RECALIBRATE:SAMTOOLS_INDEX.ext.args = { params.bam_csi_index ? &#39;-c&#39; : &#39;&#39; }</span></div><div class="hunk-sep">@@ -79,1 +76,0 @@</div><div class="cl del"><span class="ln">79</span><span class="ln"></span><span class="gutter">A</span><span class="lt">process.withName:.*:RECALIBRATE:SAMTOOLS_INDEX.publishDir.enabled = true</span></div><div class="hunk-sep">@@ -84,1 +76,0 @@</div><div class="cl del"><span class="ln">84</span><span class="ln"></span><span class="gutter">A</span><span class="lt">process.withName:.*:SPLITNCIGAR:SAMTOOLS_INDEX.ext.args = { params.bam_csi_index ? &#39;-c&#39; : &#39;&#39; }</span></div><div class="hunk-sep">@@ -88,1 +76,0 @@</div><div class="cl del"><span class="ln">88</span><span class="ln"></span><span class="gutter">A</span><span class="lt">process.withName:CAT_FASTQ.publishDir.saveAs = { filename -&gt; filename.equals(&#39;versions.yml&#39;) ? null : filename }</span></div><div class="hunk-sep">@@ -90,1 +76,0 @@</div><div class="cl del"><span class="ln">90</span><span class="ln"></span><span class="gutter">A</span><span class="lt">process.withName:ENSEMBLVEP_DOWNLOAD.ext.when = { params.tools &amp;&amp; (params.tools.split(&#39;,&#39;).contains(&#39;vep&#39;) || params.tools.split(&#39;,&#39;).contains(&#39;merge&#39;)) }</span></div><div class="hunk-sep">@@ -93,1 +88,1 @@</div><div class="cl del"><span class="ln">93</span><span class="ln"></span><span class="gutter">A</span><span class="lt">process.withName:ENSEMBLVEP_VEP.ext.args = { [
+        <div class="dv-inline code"><div class="hunk-sep">@@ -7,1 +7,1 @@</div><div class="cl del"><span class="ln">7</span><span class="ln"></span><span class="gutter">A</span><span class="lt">dag.file = results-1.<mark>2.</mark>3/pipeline_info/pipeline_dag_2026-12-07_22-50-<mark>17</mark>.html</span></div><div class="cl ins"><span class="ln"></span><span class="ln">7</span><span class="gutter">B</span><span class="lt">dag.file = results-1.3<mark>.0</mark>/pipeline_info/pipeline_dag_2026-12-07_22-50-<mark>18</mark>.html</span></div><div class="hunk-sep">@@ -23,1 +23,1 @@</div><div class="cl del"><span class="ln">23</span><span class="ln"></span><span class="gutter">A</span><span class="lt">manifest.nextflowVersion = !&gt;=25.10.<mark>2</mark></span></div><div class="cl ins"><span class="ln"></span><span class="ln">23</span><span class="gutter">B</span><span class="lt">manifest.nextflowVersion = !&gt;=25.10.<mark>4</mark></span></div><div class="hunk-sep">@@ -24,1 +24,1 @@</div><div class="cl del"><span class="ln">24</span><span class="ln"></span><span class="gutter">A</span><span class="lt">manifest.version = 1.<mark>2.</mark>3</span></div><div class="cl ins"><span class="ln"></span><span class="ln">24</span><span class="gutter">B</span><span class="lt">manifest.version = 1.3<mark>.0</mark></span></div><div class="hunk-sep">@@ -26,1 +26,1 @@</div><div class="cl del"><span class="ln">26</span><span class="ln"></span><span class="gutter">A</span><span class="lt">outputDir = results-1.<mark>2.</mark>3</span></div><div class="cl ins"><span class="ln"></span><span class="ln">26</span><span class="gutter">B</span><span class="lt">outputDir = results-1.3<mark>.0</mark></span></div><div class="hunk-sep">@@ -32,1 +32,1 @@</div><div class="cl del"><span class="ln">32</span><span class="ln"></span><span class="gutter">A</span><span class="lt">process.errorStrategy = { task.exitStatus in ((130..145) + 104 + 175) ? &#39;retry&#39; : &#39;finish&#39; }</span></div><div class="cl ins"><span class="ln"></span><span class="ln">32</span><span class="gutter">B</span><span class="lt">process.errorStrategy = { task.exitStatus in ((130..145) + 104 + <mark>(</mark>175<mark>..177)</mark>) ? &#39;retry&#39; : &#39;finish&#39; }</span></div><div class="hunk-sep">@@ -32,0 +60,1 @@</div><div class="cl ins"><span class="ln"></span><span class="ln">60</span><span class="gutter">B</span><span class="lt">process.withName:.*:BAM_MARKDUPLICATES_PICARD:BAM_STATS_SAMTOOLS:SAMTOOLS_.*.ext.prefix = { &quot;${meta.id}.md&quot; }</span></div><div class="hunk-sep">@@ -60,1 +60,0 @@</div><div class="cl del"><span class="ln">60</span><span class="ln"></span><span class="gutter">A</span><span class="lt">process.withName:.*:BAM_MARKDUPLICATES_PICARD:SAMTOOLS_INDEX.ext.args = { params.bam_csi_index ? &#39;-c&#39; : &#39;&#39; }</span></div><div class="hunk-sep">@@ -62,1 +60,0 @@</div><div class="cl del"><span class="ln">62</span><span class="ln"></span><span class="gutter">A</span><span class="lt">process.withName:.*:BAM_MARKDUPLICATES_PICARD:SAMTOOLS_INDEX.publishDir.enabled = true</span></div><div class="hunk-sep">@@ -62,0 +65,1 @@</div><div class="cl ins"><span class="ln"></span><span class="ln">65</span><span class="gutter">B</span><span class="lt">process.withName:.*:BAM_SORT_STATS_SAMTOOLS_GENOME:BAM_STATS_SAMTOOLS:SAMTOOLS_.*.ext.prefix = { &quot;${meta.id}.aligned&quot; }</span></div><div class="hunk-sep">@@ -66,1 +65,0 @@</div><div class="cl del"><span class="ln">66</span><span class="ln"></span><span class="gutter">A</span><span class="lt">process.withName:.*:FASTQ_ALIGN_STAR:BAM_SORT_STATS_SAMTOOLS_GENOME:SAMTOOLS_INDEX.ext.args = { params.bam_csi_index ? &#39;-c&#39; : &#39;&#39; }</span></div><div class="hunk-sep">@@ -67,1 +66,1 @@</div><div class="cl del"><span class="ln">67</span><span class="ln"></span><span class="gutter">A</span><span class="lt">process.withName:.*:FASTQ_ALIGN_STAR:BAM_SORT_STATS_SAMTOOLS_GENOME:SAMTOOLS_INDEX.ext.prefix = {&quot;${meta.id}.aligned&quot; }</span></div><div class="cl ins"><span class="ln"></span><span class="ln">66</span><span class="gutter">B</span><span class="lt">process.withName:.*:FASTQ_ALIGN_STAR:BAM_SORT_STATS_SAMTOOLS_GENOME:SAMTOOLS_INDEX.ext.prefix = {<mark> </mark>&quot;${meta.id}.aligned&quot; }</span></div><div class="hunk-sep">@@ -67,0 +76,1 @@</div><div class="cl ins"><span class="ln"></span><span class="ln">76</span><span class="gutter">B</span><span class="lt">process.withName:.*:RECALIBRATE:BAM_STATS_SAMTOOLS:SAMTOOLS_.*.ext.prefix = { &quot;${meta.id}.recal&quot; }</span></div><div class="hunk-sep">@@ -77,1 +76,0 @@</div><div class="cl del"><span class="ln">77</span><span class="ln"></span><span class="gutter">A</span><span class="lt">process.withName:.*:RECALIBRATE:SAMTOOLS_INDEX.ext.args = { params.bam_csi_index ? &#39;-c&#39; : &#39;&#39; }</span></div><div class="hunk-sep">@@ -79,1 +76,0 @@</div><div class="cl del"><span class="ln">79</span><span class="ln"></span><span class="gutter">A</span><span class="lt">process.withName:.*:RECALIBRATE:SAMTOOLS_INDEX.publishDir.enabled = true</span></div><div class="hunk-sep">@@ -84,1 +76,0 @@</div><div class="cl del"><span class="ln">84</span><span class="ln"></span><span class="gutter">A</span><span class="lt">process.withName:.*:SPLITNCIGAR:SAMTOOLS_INDEX.ext.args = { params.bam_csi_index ? &#39;-c&#39; : &#39;&#39; }</span></div><div class="hunk-sep">@@ -88,1 +76,0 @@</div><div class="cl del"><span class="ln">88</span><span class="ln"></span><span class="gutter">A</span><span class="lt">process.withName:CAT_FASTQ.publishDir.saveAs = { filename -&gt; filename.equals(&#39;versions.yml&#39;) ? null : filename }</span></div><div class="hunk-sep">@@ -90,1 +76,0 @@</div><div class="cl del"><span class="ln">90</span><span class="ln"></span><span class="gutter">A</span><span class="lt">process.withName:ENSEMBLVEP_DOWNLOAD.ext.when = { params.tools &amp;&amp; (params.tools.split(&#39;,&#39;).contains(&#39;vep&#39;) || params.tools.split(&#39;,&#39;).contains(&#39;merge&#39;)) }</span></div><div class="hunk-sep">@@ -93,1 +88,1 @@</div><div class="cl del"><span class="ln">93</span><span class="ln"></span><span class="gutter">A</span><span class="lt">process.withName:ENSEMBLVEP_VEP.ext.args = { [
             &quot;--stats_file ${vcf.baseName - &#39;.vcf&#39; + &#39;_VEP.ann&#39;}.summary.html&quot;,<mark>
             </mark>(params.vep_dbnsfp &amp;&amp; params.dbnsfp &amp;&amp; !params.dbnsfp_consequence)    ? &quot;--plugin dbNSFP,${params.dbnsfp.split(&quot;/&quot;)[-1]},${params.dbnsfp_fields}&quot;                                              : &#39;&#39;,<mark>
             </mark>(params.vep_dbnsfp &amp;&amp; params.dbnsfp &amp;&amp; params.dbnsfp_consequence)     ? &quot;--plugin dbNSFP,&#39;consequence=${params.dbnsfp_consequence}&#39;,${params.dbnsfp.split(&quot;/&quot;)[-1]},${params.dbnsfp_fields}&quot;   : &#39;&#39;,<mark>
@@ -792,8 +818,8 @@ html:not([data-theme="light"]) .rp-tri{fill:var(--bg)}
                 </mark>params.umitools_umi_separator ? &quot;--umi-separator=&#39;${params.umitools_umi_separator}&#39;&quot; : &#39;&#39;<mark>,
             </mark>]<mark>
             args</mark>.join(&#39; &#39;)<mark>
-        </mark>}</span></div><div class="hunk-sep">@@ -198,1 +181,1 @@</div><div class="cl del"><span class="ln">198</span><span class="ln"></span><span class="gutter">A</span><span class="lt">process.withName:UMITOOLS_EXTRACT.publishDir = [[path:{ &quot;${params.outdir}/preprocessing/umitools/${meta.id}&quot; }, mode:copy, pattern:*.{fastq.gz}]<mark>, [path:{ &quot;${params.outdir}/reports/stats/${meta.id}/umitools/&quot; }, mode:copy, pattern:*.{log}]</mark>]</span></div><div class="cl ins"><span class="ln"></span><span class="ln">181</span><span class="gutter">B</span><span class="lt">process.withName:UMITOOLS_EXTRACT.publishDir = [[path:{ &quot;${params.outdir}/preprocessing/umitools/${meta.id}&quot; }, mode:copy, pattern:*.{fastq.gz}]]</span></div><div class="hunk-sep">@@ -198,0 +183,1 @@</div><div class="cl ins"><span class="ln"></span><span class="ln">183</span><span class="gutter">B</span><span class="lt">process.withName:UNTAR.tag = { meta.id }</span></div><div class="hunk-sep">@@ -201,1 +185,1 @@</div><div class="cl del"><span class="ln">201</span><span class="ln"></span><span class="gutter">A</span><span class="lt">report.file = results-1.<mark>2.</mark>3/pipeline_info/execution_report_2026-12-07_15-56-<mark>09</mark>.html</span></div><div class="cl ins"><span class="ln"></span><span class="ln">185</span><span class="gutter">B</span><span class="lt">report.file = results-1.3<mark>.0</mark>/pipeline_info/execution_report_2026-12-07_15-56-<mark>10</mark>.html</span></div><div class="hunk-sep">@@ -206,1 +190,1 @@</div><div class="cl del"><span class="ln">206</span><span class="ln"></span><span class="gutter">A</span><span class="lt">timeline.file = results-1.<mark>2.</mark>3/pipeline_info/execution_timeline_2026-12-07_15-56-<mark>09</mark>.html</span></div><div class="cl ins"><span class="ln"></span><span class="ln">190</span><span class="gutter">B</span><span class="lt">timeline.file = results-1.3<mark>.0</mark>/pipeline_info/execution_timeline_2026-12-07_15-56-<mark>10</mark>.html</span></div><div class="hunk-sep">@@ -208,1 +192,1 @@</div><div class="cl del"><span class="ln">208</span><span class="ln"></span><span class="gutter">A</span><span class="lt">trace.file = results-1.<mark>2.</mark>3/pipeline_info/execution_trace_2026-12-07_15-56-<mark>09</mark>.txt</span></div><div class="cl ins"><span class="ln"></span><span class="ln">192</span><span class="gutter">B</span><span class="lt">trace.file = results-1.3<mark>.0</mark>/pipeline_info/execution_trace_2026-12-07_15-56-<mark>10</mark>.txt</span></div></div>
-        <div class="dv-split code"><div class="sr sr-head"><div><span class="rt a" title="Run A · rnavar-1-2-3">A</span> rnavar-1-2-3</div><div><span class="rt b" title="Run B · rnavar-1-3-0">B</span> rnavar-1-3-0</div></div><div class="sr sp"><div class="sp-col"><div class="sp-in"><div class="hunk-sep">@@ -7,1 +7,1 @@</div><div class="cl del"><span class="ln">7</span><span class="gutter">A</span><span class="lt">dag.file = results-1.<mark>2.</mark>3/pipeline_info/pipeline_dag_2026-12-07_15-56-<mark>09</mark>.html</span></div><div class="hunk-sep">@@ -23,1 +23,1 @@</div><div class="cl del"><span class="ln">23</span><span class="gutter">A</span><span class="lt">manifest.nextflowVersion = !&gt;=25.10.<mark>2</mark></span></div><div class="hunk-sep">@@ -24,1 +24,1 @@</div><div class="cl del"><span class="ln">24</span><span class="gutter">A</span><span class="lt">manifest.version = 1.<mark>2.</mark>3</span></div><div class="hunk-sep">@@ -26,1 +26,1 @@</div><div class="cl del"><span class="ln">26</span><span class="gutter">A</span><span class="lt">outputDir = results-1.<mark>2.</mark>3</span></div><div class="hunk-sep">@@ -32,1 +32,1 @@</div><div class="cl del"><span class="ln">32</span><span class="gutter">A</span><span class="lt">process.errorStrategy = { task.exitStatus in ((130..145) + 104 + 175) ? &#39;retry&#39; : &#39;finish&#39; }</span></div><div class="hunk-sep">@@ -32,0 +60,1 @@</div><div class="cl empty"><span class="ln"></span><span class="gutter"></span><span class="lt"></span></div><div class="hunk-sep">@@ -60,1 +60,0 @@</div><div class="cl del"><span class="ln">60</span><span class="gutter">A</span><span class="lt">process.withName:.*:BAM_MARKDUPLICATES_PICARD:SAMTOOLS_INDEX.ext.args = { params.bam_csi_index ? &#39;-c&#39; : &#39;&#39; }</span></div><div class="hunk-sep">@@ -62,1 +60,0 @@</div><div class="cl del"><span class="ln">62</span><span class="gutter">A</span><span class="lt">process.withName:.*:BAM_MARKDUPLICATES_PICARD:SAMTOOLS_INDEX.publishDir.enabled = true</span></div><div class="hunk-sep">@@ -62,0 +65,1 @@</div><div class="cl empty"><span class="ln"></span><span class="gutter"></span><span class="lt"></span></div><div class="hunk-sep">@@ -66,1 +65,0 @@</div><div class="cl del"><span class="ln">66</span><span class="gutter">A</span><span class="lt">process.withName:.*:FASTQ_ALIGN_STAR:BAM_SORT_STATS_SAMTOOLS_GENOME:SAMTOOLS_INDEX.ext.args = { params.bam_csi_index ? &#39;-c&#39; : &#39;&#39; }</span></div><div class="hunk-sep">@@ -67,1 +66,1 @@</div><div class="cl del"><span class="ln">67</span><span class="gutter">A</span><span class="lt">process.withName:.*:FASTQ_ALIGN_STAR:BAM_SORT_STATS_SAMTOOLS_GENOME:SAMTOOLS_INDEX.ext.prefix = {&quot;${meta.id}.aligned&quot; }</span></div><div class="hunk-sep">@@ -67,0 +76,1 @@</div><div class="cl empty"><span class="ln"></span><span class="gutter"></span><span class="lt"></span></div><div class="hunk-sep">@@ -77,1 +76,0 @@</div><div class="cl del"><span class="ln">77</span><span class="gutter">A</span><span class="lt">process.withName:.*:RECALIBRATE:SAMTOOLS_INDEX.ext.args = { params.bam_csi_index ? &#39;-c&#39; : &#39;&#39; }</span></div><div class="hunk-sep">@@ -79,1 +76,0 @@</div><div class="cl del"><span class="ln">79</span><span class="gutter">A</span><span class="lt">process.withName:.*:RECALIBRATE:SAMTOOLS_INDEX.publishDir.enabled = true</span></div><div class="hunk-sep">@@ -84,1 +76,0 @@</div><div class="cl del"><span class="ln">84</span><span class="gutter">A</span><span class="lt">process.withName:.*:SPLITNCIGAR:SAMTOOLS_INDEX.ext.args = { params.bam_csi_index ? &#39;-c&#39; : &#39;&#39; }</span></div><div class="hunk-sep">@@ -88,1 +76,0 @@</div><div class="cl del"><span class="ln">88</span><span class="gutter">A</span><span class="lt">process.withName:CAT_FASTQ.publishDir.saveAs = { filename -&gt; filename.equals(&#39;versions.yml&#39;) ? null : filename }</span></div><div class="hunk-sep">@@ -90,1 +76,0 @@</div><div class="cl del"><span class="ln">90</span><span class="gutter">A</span><span class="lt">process.withName:ENSEMBLVEP_DOWNLOAD.ext.when = { params.tools &amp;&amp; (params.tools.split(&#39;,&#39;).contains(&#39;vep&#39;) || params.tools.split(&#39;,&#39;).contains(&#39;merge&#39;)) }</span></div><div class="hunk-sep">@@ -93,1 +88,1 @@</div><div class="cl del"><span class="ln">93</span><span class="gutter">A</span><span class="lt">process.withName:ENSEMBLVEP_VEP.ext.args = { [
+        </mark>}</span></div><div class="hunk-sep">@@ -198,1 +181,1 @@</div><div class="cl del"><span class="ln">198</span><span class="ln"></span><span class="gutter">A</span><span class="lt">process.withName:UMITOOLS_EXTRACT.publishDir = [[path:{ &quot;${params.outdir}/preprocessing/umitools/${meta.id}&quot; }, mode:copy, pattern:*.{fastq.gz}]<mark>, [path:{ &quot;${params.outdir}/reports/stats/${meta.id}/umitools/&quot; }, mode:copy, pattern:*.{log}]</mark>]</span></div><div class="cl ins"><span class="ln"></span><span class="ln">181</span><span class="gutter">B</span><span class="lt">process.withName:UMITOOLS_EXTRACT.publishDir = [[path:{ &quot;${params.outdir}/preprocessing/umitools/${meta.id}&quot; }, mode:copy, pattern:*.{fastq.gz}]]</span></div><div class="hunk-sep">@@ -198,0 +183,1 @@</div><div class="cl ins"><span class="ln"></span><span class="ln">183</span><span class="gutter">B</span><span class="lt">process.withName:UNTAR.tag = { meta.id }</span></div><div class="hunk-sep">@@ -201,1 +185,1 @@</div><div class="cl del"><span class="ln">201</span><span class="ln"></span><span class="gutter">A</span><span class="lt">report.file = results-1.<mark>2.</mark>3/pipeline_info/execution_report_2026-12-07_22-50-<mark>17</mark>.html</span></div><div class="cl ins"><span class="ln"></span><span class="ln">185</span><span class="gutter">B</span><span class="lt">report.file = results-1.3<mark>.0</mark>/pipeline_info/execution_report_2026-12-07_22-50-<mark>18</mark>.html</span></div><div class="hunk-sep">@@ -206,1 +190,1 @@</div><div class="cl del"><span class="ln">206</span><span class="ln"></span><span class="gutter">A</span><span class="lt">timeline.file = results-1.<mark>2.</mark>3/pipeline_info/execution_timeline_2026-12-07_22-50-<mark>17</mark>.html</span></div><div class="cl ins"><span class="ln"></span><span class="ln">190</span><span class="gutter">B</span><span class="lt">timeline.file = results-1.3<mark>.0</mark>/pipeline_info/execution_timeline_2026-12-07_22-50-<mark>18</mark>.html</span></div><div class="hunk-sep">@@ -208,1 +192,1 @@</div><div class="cl del"><span class="ln">208</span><span class="ln"></span><span class="gutter">A</span><span class="lt">trace.file = results-1.<mark>2.</mark>3/pipeline_info/execution_trace_2026-12-07_22-50-<mark>17</mark>.txt</span></div><div class="cl ins"><span class="ln"></span><span class="ln">192</span><span class="gutter">B</span><span class="lt">trace.file = results-1.3<mark>.0</mark>/pipeline_info/execution_trace_2026-12-07_22-50-<mark>18</mark>.txt</span></div></div>
+        <div class="dv-split code"><div class="sr sr-head"><div><span class="rt a" title="Run A · rnavar-1-2-3">A</span> rnavar-1-2-3</div><div><span class="rt b" title="Run B · rnavar-1-3-0">B</span> rnavar-1-3-0</div></div><div class="sr sp"><div class="sp-col"><div class="sp-in"><div class="hunk-sep">@@ -7,1 +7,1 @@</div><div class="cl del"><span class="ln">7</span><span class="gutter">A</span><span class="lt">dag.file = results-1.<mark>2.</mark>3/pipeline_info/pipeline_dag_2026-12-07_22-50-<mark>17</mark>.html</span></div><div class="hunk-sep">@@ -23,1 +23,1 @@</div><div class="cl del"><span class="ln">23</span><span class="gutter">A</span><span class="lt">manifest.nextflowVersion = !&gt;=25.10.<mark>2</mark></span></div><div class="hunk-sep">@@ -24,1 +24,1 @@</div><div class="cl del"><span class="ln">24</span><span class="gutter">A</span><span class="lt">manifest.version = 1.<mark>2.</mark>3</span></div><div class="hunk-sep">@@ -26,1 +26,1 @@</div><div class="cl del"><span class="ln">26</span><span class="gutter">A</span><span class="lt">outputDir = results-1.<mark>2.</mark>3</span></div><div class="hunk-sep">@@ -32,1 +32,1 @@</div><div class="cl del"><span class="ln">32</span><span class="gutter">A</span><span class="lt">process.errorStrategy = { task.exitStatus in ((130..145) + 104 + 175) ? &#39;retry&#39; : &#39;finish&#39; }</span></div><div class="hunk-sep">@@ -32,0 +60,1 @@</div><div class="cl empty"><span class="ln"></span><span class="gutter"></span><span class="lt"></span></div><div class="hunk-sep">@@ -60,1 +60,0 @@</div><div class="cl del"><span class="ln">60</span><span class="gutter">A</span><span class="lt">process.withName:.*:BAM_MARKDUPLICATES_PICARD:SAMTOOLS_INDEX.ext.args = { params.bam_csi_index ? &#39;-c&#39; : &#39;&#39; }</span></div><div class="hunk-sep">@@ -62,1 +60,0 @@</div><div class="cl del"><span class="ln">62</span><span class="gutter">A</span><span class="lt">process.withName:.*:BAM_MARKDUPLICATES_PICARD:SAMTOOLS_INDEX.publishDir.enabled = true</span></div><div class="hunk-sep">@@ -62,0 +65,1 @@</div><div class="cl empty"><span class="ln"></span><span class="gutter"></span><span class="lt"></span></div><div class="hunk-sep">@@ -66,1 +65,0 @@</div><div class="cl del"><span class="ln">66</span><span class="gutter">A</span><span class="lt">process.withName:.*:FASTQ_ALIGN_STAR:BAM_SORT_STATS_SAMTOOLS_GENOME:SAMTOOLS_INDEX.ext.args = { params.bam_csi_index ? &#39;-c&#39; : &#39;&#39; }</span></div><div class="hunk-sep">@@ -67,1 +66,1 @@</div><div class="cl del"><span class="ln">67</span><span class="gutter">A</span><span class="lt">process.withName:.*:FASTQ_ALIGN_STAR:BAM_SORT_STATS_SAMTOOLS_GENOME:SAMTOOLS_INDEX.ext.prefix = {&quot;${meta.id}.aligned&quot; }</span></div><div class="hunk-sep">@@ -67,0 +76,1 @@</div><div class="cl empty"><span class="ln"></span><span class="gutter"></span><span class="lt"></span></div><div class="hunk-sep">@@ -77,1 +76,0 @@</div><div class="cl del"><span class="ln">77</span><span class="gutter">A</span><span class="lt">process.withName:.*:RECALIBRATE:SAMTOOLS_INDEX.ext.args = { params.bam_csi_index ? &#39;-c&#39; : &#39;&#39; }</span></div><div class="hunk-sep">@@ -79,1 +76,0 @@</div><div class="cl del"><span class="ln">79</span><span class="gutter">A</span><span class="lt">process.withName:.*:RECALIBRATE:SAMTOOLS_INDEX.publishDir.enabled = true</span></div><div class="hunk-sep">@@ -84,1 +76,0 @@</div><div class="cl del"><span class="ln">84</span><span class="gutter">A</span><span class="lt">process.withName:.*:SPLITNCIGAR:SAMTOOLS_INDEX.ext.args = { params.bam_csi_index ? &#39;-c&#39; : &#39;&#39; }</span></div><div class="hunk-sep">@@ -88,1 +76,0 @@</div><div class="cl del"><span class="ln">88</span><span class="gutter">A</span><span class="lt">process.withName:CAT_FASTQ.publishDir.saveAs = { filename -&gt; filename.equals(&#39;versions.yml&#39;) ? null : filename }</span></div><div class="hunk-sep">@@ -90,1 +76,0 @@</div><div class="cl del"><span class="ln">90</span><span class="gutter">A</span><span class="lt">process.withName:ENSEMBLVEP_DOWNLOAD.ext.when = { params.tools &amp;&amp; (params.tools.split(&#39;,&#39;).contains(&#39;vep&#39;) || params.tools.split(&#39;,&#39;).contains(&#39;merge&#39;)) }</span></div><div class="hunk-sep">@@ -93,1 +88,1 @@</div><div class="cl del"><span class="ln">93</span><span class="gutter">A</span><span class="lt">process.withName:ENSEMBLVEP_VEP.ext.args = { [
             &quot;--stats_file ${vcf.baseName - &#39;.vcf&#39; + &#39;_VEP.ann&#39;}.summary.html&quot;,<mark>
             </mark>(params.vep_dbnsfp &amp;&amp; params.dbnsfp &amp;&amp; !params.dbnsfp_consequence)    ? &quot;--plugin dbNSFP,${params.dbnsfp.split(&quot;/&quot;)[-1]},${params.dbnsfp_fields}&quot;                                              : &#39;&#39;,<mark>
             </mark>(params.vep_dbnsfp &amp;&amp; params.dbnsfp &amp;&amp; params.dbnsfp_consequence)     ? &quot;--plugin dbNSFP,&#39;consequence=${params.dbnsfp_consequence}&#39;,${params.dbnsfp.split(&quot;/&quot;)[-1]},${params.dbnsfp_fields}&quot;   : &#39;&#39;,<mark>
@@ -845,7 +871,7 @@ html:not([data-theme="light"]) .rp-tri{fill:var(--bg)}
             </mark>params.<mark>umitools_bc_pattern</mark> ? &quot;--bc-<mark>pattern</mark>=&#39;${params.<mark>umitools_bc_pattern</mark>}&#39;&quot; : &#39;&#39;,<mark>
             </mark>params.<mark>umitools_bc_pattern2</mark> <mark>&amp;&amp; !meta.single_end </mark>? &quot;--<mark>bc</mark>-<mark>pattern2</mark>=<mark>&#39;</mark>${params.<mark>umitools_bc_pattern2</mark>}<mark>&#39;</mark>&quot; : &#39;&#39;,<mark>
             </mark>params.umitools_umi_separator ? &quot;--umi-separator=&#39;${params.umitools_umi_separator}&#39;&quot; : &#39;&#39;<mark>
-        </mark>].join(&#39; &#39;)<mark>.trim() </mark>}</span></div><div class="hunk-sep">@@ -198,1 +181,1 @@</div><div class="cl del"><span class="ln">198</span><span class="gutter">A</span><span class="lt">process.withName:UMITOOLS_EXTRACT.publishDir = [[path:{ &quot;${params.outdir}/preprocessing/umitools/${meta.id}&quot; }, mode:copy, pattern:*.{fastq.gz}]<mark>, [path:{ &quot;${params.outdir}/reports/stats/${meta.id}/umitools/&quot; }, mode:copy, pattern:*.{log}]</mark>]</span></div><div class="hunk-sep">@@ -198,0 +183,1 @@</div><div class="cl empty"><span class="ln"></span><span class="gutter"></span><span class="lt"></span></div><div class="hunk-sep">@@ -201,1 +185,1 @@</div><div class="cl del"><span class="ln">201</span><span class="gutter">A</span><span class="lt">report.file = results-1.<mark>2.</mark>3/pipeline_info/execution_report_2026-12-07_15-56-<mark>09</mark>.html</span></div><div class="hunk-sep">@@ -206,1 +190,1 @@</div><div class="cl del"><span class="ln">206</span><span class="gutter">A</span><span class="lt">timeline.file = results-1.<mark>2.</mark>3/pipeline_info/execution_timeline_2026-12-07_15-56-<mark>09</mark>.html</span></div><div class="hunk-sep">@@ -208,1 +192,1 @@</div><div class="cl del"><span class="ln">208</span><span class="gutter">A</span><span class="lt">trace.file = results-1.<mark>2.</mark>3/pipeline_info/execution_trace_2026-12-07_15-56-<mark>09</mark>.txt</span></div></div></div><div class="sp-col"><div class="sp-in"><div class="hunk-sep"></div><div class="cl ins"><span class="ln">7</span><span class="gutter">B</span><span class="lt">dag.file = results-1.3<mark>.0</mark>/pipeline_info/pipeline_dag_2026-12-07_15-56-<mark>10</mark>.html</span></div><div class="hunk-sep"></div><div class="cl ins"><span class="ln">23</span><span class="gutter">B</span><span class="lt">manifest.nextflowVersion = !&gt;=25.10.<mark>4</mark></span></div><div class="hunk-sep"></div><div class="cl ins"><span class="ln">24</span><span class="gutter">B</span><span class="lt">manifest.version = 1.3<mark>.0</mark></span></div><div class="hunk-sep"></div><div class="cl ins"><span class="ln">26</span><span class="gutter">B</span><span class="lt">outputDir = results-1.3<mark>.0</mark></span></div><div class="hunk-sep"></div><div class="cl ins"><span class="ln">32</span><span class="gutter">B</span><span class="lt">process.errorStrategy = { task.exitStatus in ((130..145) + 104 + <mark>(</mark>175<mark>..177)</mark>) ? &#39;retry&#39; : &#39;finish&#39; }</span></div><div class="hunk-sep"></div><div class="cl ins"><span class="ln">60</span><span class="gutter">B</span><span class="lt">process.withName:.*:BAM_MARKDUPLICATES_PICARD:BAM_STATS_SAMTOOLS:SAMTOOLS_.*.ext.prefix = { &quot;${meta.id}.md&quot; }</span></div><div class="hunk-sep"></div><div class="cl empty"><span class="ln"></span><span class="gutter"></span><span class="lt"></span></div><div class="hunk-sep"></div><div class="cl empty"><span class="ln"></span><span class="gutter"></span><span class="lt"></span></div><div class="hunk-sep"></div><div class="cl ins"><span class="ln">65</span><span class="gutter">B</span><span class="lt">process.withName:.*:BAM_SORT_STATS_SAMTOOLS_GENOME:BAM_STATS_SAMTOOLS:SAMTOOLS_.*.ext.prefix = { &quot;${meta.id}.aligned&quot; }</span></div><div class="hunk-sep"></div><div class="cl empty"><span class="ln"></span><span class="gutter"></span><span class="lt"></span></div><div class="hunk-sep"></div><div class="cl ins"><span class="ln">66</span><span class="gutter">B</span><span class="lt">process.withName:.*:FASTQ_ALIGN_STAR:BAM_SORT_STATS_SAMTOOLS_GENOME:SAMTOOLS_INDEX.ext.prefix = {<mark> </mark>&quot;${meta.id}.aligned&quot; }</span></div><div class="hunk-sep"></div><div class="cl ins"><span class="ln">76</span><span class="gutter">B</span><span class="lt">process.withName:.*:RECALIBRATE:BAM_STATS_SAMTOOLS:SAMTOOLS_.*.ext.prefix = { &quot;${meta.id}.recal&quot; }</span></div><div class="hunk-sep"></div><div class="cl empty"><span class="ln"></span><span class="gutter"></span><span class="lt"></span></div><div class="hunk-sep"></div><div class="cl empty"><span class="ln"></span><span class="gutter"></span><span class="lt"></span></div><div class="hunk-sep"></div><div class="cl empty"><span class="ln"></span><span class="gutter"></span><span class="lt"></span></div><div class="hunk-sep"></div><div class="cl empty"><span class="ln"></span><span class="gutter"></span><span class="lt"></span></div><div class="hunk-sep"></div><div class="cl empty"><span class="ln"></span><span class="gutter"></span><span class="lt"></span></div><div class="hunk-sep"></div><div class="cl ins"><span class="ln">88</span><span class="gutter">B</span><span class="lt">process.withName:ENSEMBLVEP_VEP.ext.args = {<mark>
+        </mark>].join(&#39; &#39;)<mark>.trim() </mark>}</span></div><div class="hunk-sep">@@ -198,1 +181,1 @@</div><div class="cl del"><span class="ln">198</span><span class="gutter">A</span><span class="lt">process.withName:UMITOOLS_EXTRACT.publishDir = [[path:{ &quot;${params.outdir}/preprocessing/umitools/${meta.id}&quot; }, mode:copy, pattern:*.{fastq.gz}]<mark>, [path:{ &quot;${params.outdir}/reports/stats/${meta.id}/umitools/&quot; }, mode:copy, pattern:*.{log}]</mark>]</span></div><div class="hunk-sep">@@ -198,0 +183,1 @@</div><div class="cl empty"><span class="ln"></span><span class="gutter"></span><span class="lt"></span></div><div class="hunk-sep">@@ -201,1 +185,1 @@</div><div class="cl del"><span class="ln">201</span><span class="gutter">A</span><span class="lt">report.file = results-1.<mark>2.</mark>3/pipeline_info/execution_report_2026-12-07_22-50-<mark>17</mark>.html</span></div><div class="hunk-sep">@@ -206,1 +190,1 @@</div><div class="cl del"><span class="ln">206</span><span class="gutter">A</span><span class="lt">timeline.file = results-1.<mark>2.</mark>3/pipeline_info/execution_timeline_2026-12-07_22-50-<mark>17</mark>.html</span></div><div class="hunk-sep">@@ -208,1 +192,1 @@</div><div class="cl del"><span class="ln">208</span><span class="gutter">A</span><span class="lt">trace.file = results-1.<mark>2.</mark>3/pipeline_info/execution_trace_2026-12-07_22-50-<mark>17</mark>.txt</span></div></div></div><div class="sp-col"><div class="sp-in"><div class="hunk-sep"></div><div class="cl ins"><span class="ln">7</span><span class="gutter">B</span><span class="lt">dag.file = results-1.3<mark>.0</mark>/pipeline_info/pipeline_dag_2026-12-07_22-50-<mark>18</mark>.html</span></div><div class="hunk-sep"></div><div class="cl ins"><span class="ln">23</span><span class="gutter">B</span><span class="lt">manifest.nextflowVersion = !&gt;=25.10.<mark>4</mark></span></div><div class="hunk-sep"></div><div class="cl ins"><span class="ln">24</span><span class="gutter">B</span><span class="lt">manifest.version = 1.3<mark>.0</mark></span></div><div class="hunk-sep"></div><div class="cl ins"><span class="ln">26</span><span class="gutter">B</span><span class="lt">outputDir = results-1.3<mark>.0</mark></span></div><div class="hunk-sep"></div><div class="cl ins"><span class="ln">32</span><span class="gutter">B</span><span class="lt">process.errorStrategy = { task.exitStatus in ((130..145) + 104 + <mark>(</mark>175<mark>..177)</mark>) ? &#39;retry&#39; : &#39;finish&#39; }</span></div><div class="hunk-sep"></div><div class="cl ins"><span class="ln">60</span><span class="gutter">B</span><span class="lt">process.withName:.*:BAM_MARKDUPLICATES_PICARD:BAM_STATS_SAMTOOLS:SAMTOOLS_.*.ext.prefix = { &quot;${meta.id}.md&quot; }</span></div><div class="hunk-sep"></div><div class="cl empty"><span class="ln"></span><span class="gutter"></span><span class="lt"></span></div><div class="hunk-sep"></div><div class="cl empty"><span class="ln"></span><span class="gutter"></span><span class="lt"></span></div><div class="hunk-sep"></div><div class="cl ins"><span class="ln">65</span><span class="gutter">B</span><span class="lt">process.withName:.*:BAM_SORT_STATS_SAMTOOLS_GENOME:BAM_STATS_SAMTOOLS:SAMTOOLS_.*.ext.prefix = { &quot;${meta.id}.aligned&quot; }</span></div><div class="hunk-sep"></div><div class="cl empty"><span class="ln"></span><span class="gutter"></span><span class="lt"></span></div><div class="hunk-sep"></div><div class="cl ins"><span class="ln">66</span><span class="gutter">B</span><span class="lt">process.withName:.*:FASTQ_ALIGN_STAR:BAM_SORT_STATS_SAMTOOLS_GENOME:SAMTOOLS_INDEX.ext.prefix = {<mark> </mark>&quot;${meta.id}.aligned&quot; }</span></div><div class="hunk-sep"></div><div class="cl ins"><span class="ln">76</span><span class="gutter">B</span><span class="lt">process.withName:.*:RECALIBRATE:BAM_STATS_SAMTOOLS:SAMTOOLS_.*.ext.prefix = { &quot;${meta.id}.recal&quot; }</span></div><div class="hunk-sep"></div><div class="cl empty"><span class="ln"></span><span class="gutter"></span><span class="lt"></span></div><div class="hunk-sep"></div><div class="cl empty"><span class="ln"></span><span class="gutter"></span><span class="lt"></span></div><div class="hunk-sep"></div><div class="cl empty"><span class="ln"></span><span class="gutter"></span><span class="lt"></span></div><div class="hunk-sep"></div><div class="cl empty"><span class="ln"></span><span class="gutter"></span><span class="lt"></span></div><div class="hunk-sep"></div><div class="cl empty"><span class="ln"></span><span class="gutter"></span><span class="lt"></span></div><div class="hunk-sep"></div><div class="cl ins"><span class="ln">88</span><span class="gutter">B</span><span class="lt">process.withName:ENSEMBLVEP_VEP.ext.args = {<mark>
             def</mark> <mark>args = </mark>[<mark>]</mark>
             <mark>args += [
                 </mark>&quot;--stats_file ${vcf.baseName - &#39;.vcf&#39; + &#39;_VEP.ann&#39;}.summary.html&quot;,<mark>
@@ -948,7 +974,7 @@ html:not([data-theme="light"]) .rp-tri{fill:var(--bg)}
                 </mark>params.umitools_umi_separator ? &quot;--umi-separator=&#39;${params.umitools_umi_separator}&#39;&quot; : &#39;&#39;<mark>,
             </mark>]<mark>
             args</mark>.join(&#39; &#39;)<mark>
-        </mark>}</span></div><div class="hunk-sep"></div><div class="cl ins"><span class="ln">181</span><span class="gutter">B</span><span class="lt">process.withName:UMITOOLS_EXTRACT.publishDir = [[path:{ &quot;${params.outdir}/preprocessing/umitools/${meta.id}&quot; }, mode:copy, pattern:*.{fastq.gz}]]</span></div><div class="hunk-sep"></div><div class="cl ins"><span class="ln">183</span><span class="gutter">B</span><span class="lt">process.withName:UNTAR.tag = { meta.id }</span></div><div class="hunk-sep"></div><div class="cl ins"><span class="ln">185</span><span class="gutter">B</span><span class="lt">report.file = results-1.3<mark>.0</mark>/pipeline_info/execution_report_2026-12-07_15-56-<mark>10</mark>.html</span></div><div class="hunk-sep"></div><div class="cl ins"><span class="ln">190</span><span class="gutter">B</span><span class="lt">timeline.file = results-1.3<mark>.0</mark>/pipeline_info/execution_timeline_2026-12-07_15-56-<mark>10</mark>.html</span></div><div class="hunk-sep"></div><div class="cl ins"><span class="ln">192</span><span class="gutter">B</span><span class="lt">trace.file = results-1.3<mark>.0</mark>/pipeline_info/execution_trace_2026-12-07_15-56-<mark>10</mark>.txt</span></div></div></div></div></div>
+        </mark>}</span></div><div class="hunk-sep"></div><div class="cl ins"><span class="ln">181</span><span class="gutter">B</span><span class="lt">process.withName:UMITOOLS_EXTRACT.publishDir = [[path:{ &quot;${params.outdir}/preprocessing/umitools/${meta.id}&quot; }, mode:copy, pattern:*.{fastq.gz}]]</span></div><div class="hunk-sep"></div><div class="cl ins"><span class="ln">183</span><span class="gutter">B</span><span class="lt">process.withName:UNTAR.tag = { meta.id }</span></div><div class="hunk-sep"></div><div class="cl ins"><span class="ln">185</span><span class="gutter">B</span><span class="lt">report.file = results-1.3<mark>.0</mark>/pipeline_info/execution_report_2026-12-07_22-50-<mark>18</mark>.html</span></div><div class="hunk-sep"></div><div class="cl ins"><span class="ln">190</span><span class="gutter">B</span><span class="lt">timeline.file = results-1.3<mark>.0</mark>/pipeline_info/execution_timeline_2026-12-07_22-50-<mark>18</mark>.html</span></div><div class="hunk-sep"></div><div class="cl ins"><span class="ln">192</span><span class="gutter">B</span><span class="lt">trace.file = results-1.3<mark>.0</mark>/pipeline_info/execution_trace_2026-12-07_22-50-<mark>18</mark>.txt</span></div></div></div></div></div>
       </div>
   <details class="fold"><summary><span class="fold-chev">▸</span><span class="fold-lbl">149 identical keys</span><span class="fold-act"></span></summary>
       <div class="dv">
@@ -5562,7 +5588,7 @@ html:not([data-theme="light"]) .rp-tri{fill:var(--bg)}
     <h2>Process wiring <span class="h-count">27 edges differ</span></h2>
     <div class="sec-tools"><button type="button" class="about-btn" aria-expanded="false">About <span class="about-chev">▾</span></button></div>
   </div>
-  <div class="about"><div class="about-in"><div class="about-box"><ul><li>Which process feeds which, from the DAG of each run.</li><li><strong>Changes</strong>: both runs in one graph. Solid orange is only in Run B. Dashed blue is only in Run A.</li><li>The other tabs show the graph of each run.</li></ul><p>Process wiring read from the Nextflow data-lineage store (each task&#39;s recorded input provenance), so it is authoritative and needs no work directories. For information only. It never affects the <strong>identical</strong> verdict or <code>--fail-on-change</code>.</p></div></div></div>
+  <div class="about"><div class="about-in"><div class="about-box"><ul><li>Which process feeds which, from the DAG of each run.</li><li><strong>Changes</strong>: both runs in one graph. Solid orange is only in Run B. Dashed blue is only in Run A. On a large graph, <strong>Changes only</strong> keeps the changed wiring and its neighbours and folds the rest.</li><li>The other tabs show the graph of each run.</li><li>Click a process to trace what feeds it and what it feeds. Ctrl/&#8984; + scroll zooms.</li></ul><p>Process wiring read from the Nextflow data-lineage store (each task&#39;s recorded input provenance), so it is authoritative and needs no work directories. For information only. It never affects the <strong>identical</strong> verdict or <code>--fail-on-change</code>.</p></div></div></div>
   <div class="tabset">
     <div class="tabs" role="tablist">
       <button type="button" class="tab active" data-tab="union" role="tab" aria-selected="true">Changes</button>
@@ -5571,368 +5597,497 @@ html:not([data-theme="light"]) .rp-tri{fill:var(--bg)}
     </div>
     <div class="tab-panel is-active" data-tab="union">
   <div class="dag-graph">
-    <svg class="dag-svg" viewBox="0 0 3132 536" width="3132" height="536" role="img" aria-label="Process wiring diagram">
+    <div class="dag-tools" hidden>
+      <div class="seg" role="group" aria-label="Graph view"><button type="button" class="dag-v on" data-v="focus" aria-pressed="true">Changes only</button><button type="button" class="dag-v" data-v="full" aria-pressed="false">Full graph</button></div>
+      <div class="seg" role="group" aria-label="Zoom"><button type="button" class="dag-z" data-z="out" title="Zoom out" aria-label="Zoom out">&minus;</button><span class="dag-pct" aria-live="polite">100%</span><button type="button" class="dag-z" data-z="in" title="Zoom in" aria-label="Zoom in">+</button><button type="button" class="dag-z" data-z="fit" title="Fit the width">Fit</button><button type="button" class="dag-z" data-z="one" title="Actual size">1:1</button></div>
+      <span class="dag-hint">Ctrl/&#8984; + scroll to zoom &middot; drag to pan &middot; click a process to trace it</span>
+    </div>
+    <div class="dag-view">
+    <svg class="dag-svg" data-view="full" viewBox="0 0 3657 616" width="3657" height="616" role="img" aria-label="Process wiring diagram">
       <defs>
-        <marker id="dag-arr-eq" markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto" markerUnits="userSpaceOnUse"><path class="dag-ah eq" d="M0,0 L7,3 L0,6 Z"/></marker>
-        <marker id="dag-arr-add" markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto" markerUnits="userSpaceOnUse"><path class="dag-ah add" d="M0,0 L7,3 L0,6 Z"/></marker>
-        <marker id="dag-arr-rem" markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto" markerUnits="userSpaceOnUse"><path class="dag-ah rem" d="M0,0 L7,3 L0,6 Z"/></marker>
+        <marker id="dag1-eq" markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto" markerUnits="userSpaceOnUse"><path class="dag-ah eq" d="M0,0 L7,3 L0,6 Z"/></marker>
+        <marker id="dag1-add" markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto" markerUnits="userSpaceOnUse"><path class="dag-ah add" d="M0,0 L7,3 L0,6 Z"/></marker>
+        <marker id="dag1-rem" markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto" markerUnits="userSpaceOnUse"><path class="dag-ah rem" d="M0,0 L7,3 L0,6 Z"/></marker>
       </defs>
-      <path class="dag-edge rem" d="M2480,102 L2488,102 C2514,102 2514,47 2540,47" marker-end="url(#dag-arr-rem)"/>
-      <path class="dag-edge rem" d="M380,47 C406,47 406,102 432,102 L440,102" marker-end="url(#dag-arr-rem)"/>
-      <path class="dag-edge rem" d="M380,38 L650,38" marker-end="url(#dag-arr-rem)"/>
-      <path class="dag-edge rem" d="M2900,38 L2960,38" marker-end="url(#dag-arr-rem)"/>
-      <path class="dag-edge rem" d="M2060,47 C2088,47 2088,102 2116,102 L2330,102" marker-end="url(#dag-arr-rem)"/>
-      <path class="dag-edge rem" d="M2270,47 C2296,47 2296,102 2322,102 L2330,102" marker-end="url(#dag-arr-rem)"/>
-      <path class="dag-edge rem" d="M2690,102 L2698,102 C2724,102 2724,47 2750,47" marker-end="url(#dag-arr-rem)"/>
-      <path class="dag-edge eq" d="M1220,102 L2484,102 C2512,102 2512,47 2540,47" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M1220,166 L2484,166 C2512,166 2512,47 2540,47" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M1220,38 L2540,38" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M800,102 L2484,102 C2512,102 2512,47 2540,47" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M380,102 L2484,102 C2512,102 2512,47 2540,47" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M380,166 L2484,166 C2512,166 2512,47 2540,47" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M1850,38 L2540,38" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M170,102 L178,102 C204,102 204,47 230,47" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M800,102 L1070,102" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M1010,230 L1018,230 C1044,230 1044,111 1070,111" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M800,111 C828,111 828,166 856,166 L1070,166" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M1010,230 L1018,230 C1044,230 1044,175 1070,175" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M800,102 L1014,102 C1042,102 1042,47 1070,47" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M1010,230 L1018,230 C1044,230 1044,47 1070,47" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M170,47 C198,47 198,102 226,102 L650,102" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M590,47 C616,47 616,102 642,102 L650,102" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M800,111 C826,111 826,230 852,230 L860,230" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M170,166 L178,166 C204,166 204,111 230,111" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M800,166 L808,166 C834,166 834,47 860,47" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M590,38 L860,38" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M800,166 L808,166 C834,166 834,111 860,111" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M590,47 C618,47 618,102 646,102 L860,102" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M800,166 L860,166" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M590,47 C618,47 618,166 646,166 L860,166" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M590,47 C616,47 616,166 642,166 L650,166" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M380,166 L388,166 C414,166 414,47 440,47" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M170,111 C196,111 196,166 222,166 L230,166" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M170,230 L178,230 C204,230 204,175 230,175" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M170,166 L230,166" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M170,38 L1700,38" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M800,38 L1700,38" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M1640,38 L1700,38" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M1430,38 L1700,38" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M170,38 L2330,38" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M1010,294 L2274,294 C2302,294 2302,47 2330,47" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M2060,38 L2330,38" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M2270,38 L2330,38" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M800,47 C826,47 826,294 852,294 L860,294" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M2480,47 C2506,47 2506,102 2532,102 L2540,102" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M170,38 L2960,38" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M2690,102 L2904,102 C2932,102 2932,47 2960,47" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M170,38 L1910,38" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M1850,38 L1910,38" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M800,38 L1910,38" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M1640,38 L1910,38" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M1430,38 L1910,38" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M2060,38 L2120,38" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M170,47 C198,47 198,230 226,230 L1070,230" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M800,111 C828,111 828,230 856,230 L1070,230" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M1010,230 L1070,230" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M1010,294 L1018,294 C1044,294 1044,239 1070,239" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M1430,38 L1490,38" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M170,38 L1280,38" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M1220,230 L1228,230 C1254,230 1254,47 1280,47" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge add" d="M1010,38 L2540,38" marker-end="url(#dag-arr-add)"/>
-      <path class="dag-edge add" d="M1010,102 L2484,102 C2512,102 2512,47 2540,47" marker-end="url(#dag-arr-add)"/>
-      <path class="dag-edge add" d="M1010,166 L2484,166 C2512,166 2512,47 2540,47" marker-end="url(#dag-arr-add)"/>
-      <path class="dag-edge add" d="M2480,370 L2488,370 C2514,370 2514,47 2540,47" marker-end="url(#dag-arr-add)"/>
-      <path class="dag-edge add" d="M2480,434 L2488,434 C2514,434 2514,47 2540,47" marker-end="url(#dag-arr-add)"/>
-      <path class="dag-edge add" d="M2480,498 L2488,498 C2514,498 2514,47 2540,47" marker-end="url(#dag-arr-add)"/>
-      <path class="dag-edge add" d="M380,47 C406,47 406,370 432,370 L440,370" marker-end="url(#dag-arr-add)"/>
-      <path class="dag-edge add" d="M170,38 L1070,38" marker-end="url(#dag-arr-add)"/>
-      <path class="dag-edge add" d="M170,47 C198,47 198,166 226,166 L860,166" marker-end="url(#dag-arr-add)"/>
-      <path class="dag-edge add" d="M170,38 L440,38" marker-end="url(#dag-arr-add)"/>
-      <path class="dag-edge add" d="M590,370 L598,370 C624,370 624,47 650,47" marker-end="url(#dag-arr-add)"/>
-      <path class="dag-edge add" d="M2900,370 L2908,370 C2934,370 2934,47 2960,47" marker-end="url(#dag-arr-add)"/>
-      <path class="dag-edge add" d="M2060,47 C2088,47 2088,370 2116,370 L2330,370" marker-end="url(#dag-arr-add)"/>
-      <path class="dag-edge add" d="M2270,47 C2296,47 2296,370 2322,370 L2330,370" marker-end="url(#dag-arr-add)"/>
-      <path class="dag-edge add" d="M2060,47 C2088,47 2088,434 2116,434 L2330,434" marker-end="url(#dag-arr-add)"/>
-      <path class="dag-edge add" d="M2270,47 C2296,47 2296,434 2322,434 L2330,434" marker-end="url(#dag-arr-add)"/>
-      <path class="dag-edge add" d="M170,47 C198,47 198,498 226,498 L2330,498" marker-end="url(#dag-arr-add)"/>
-      <path class="dag-edge add" d="M2060,47 C2088,47 2088,498 2116,498 L2330,498" marker-end="url(#dag-arr-add)"/>
-      <path class="dag-edge add" d="M2270,47 C2296,47 2296,498 2322,498 L2330,498" marker-end="url(#dag-arr-add)"/>
-      <path class="dag-edge add" d="M2690,111 C2716,111 2716,370 2742,370 L2750,370" marker-end="url(#dag-arr-add)"/>
-      <text class="dag-elbl rem" x="515" y="30" text-anchor="middle">A only</text>
-      <g class="dag-node eq"><title>NFCORE_RNAVAR:RNAVAR:FASTQ_ALIGN_STAR:BAM_SORT_STATS_SAMTOOLS_GENOME:BAM_STATS_SAMTOOLS:SAMTOOLS_FLAGSTAT</title><rect x="862" y="22" width="148" height="32" rx="7"/><text x="936" y="42" text-anchor="middle">NFCORE_RNAVAR:RNAVA…</text></g>
-      <g class="dag-node eq"><title>MULTIQC</title><rect x="2542" y="22" width="148" height="32" rx="7"/><text x="2616" y="42" text-anchor="middle">MULTIQC</text></g>
-      <g class="dag-node eq"><title>NFCORE_RNAVAR:RNAVAR:FASTQ_ALIGN_STAR:BAM_SORT_STATS_SAMTOOLS_GENOME:BAM_STATS_SAMTOOLS:SAMTOOLS_IDXSTATS</title><rect x="862" y="86" width="148" height="32" rx="7"/><text x="936" y="106" text-anchor="middle">NFCORE_RNAVAR:RNAVA…</text></g>
-      <g class="dag-node eq"><title>NFCORE_RNAVAR:RNAVAR:FASTQ_ALIGN_STAR:BAM_SORT_STATS_SAMTOOLS_GENOME:BAM_STATS_SAMTOOLS:SAMTOOLS_STATS</title><rect x="862" y="150" width="148" height="32" rx="7"/><text x="936" y="170" text-anchor="middle">NFCORE_RNAVAR:RNAVA…</text></g>
-      <g class="dag-node add"><title>NFCORE_RNAVAR:RNAVAR:RECALIBRATE:BAM_STATS_SAMTOOLS:SAMTOOLS_FLAGSTAT</title><rect x="2332" y="354" width="148" height="32" rx="7"/><text x="2406" y="374" text-anchor="middle">NFCORE_RNAVAR:RNAVA…</text></g>
-      <text class="dag-elbl add" x="2406" y="348" text-anchor="middle">B only</text>
-      <g class="dag-node add"><title>NFCORE_RNAVAR:RNAVAR:RECALIBRATE:BAM_STATS_SAMTOOLS:SAMTOOLS_IDXSTATS</title><rect x="2332" y="418" width="148" height="32" rx="7"/><text x="2406" y="438" text-anchor="middle">NFCORE_RNAVAR:RNAVA…</text></g>
-      <text class="dag-elbl add" x="2406" y="412" text-anchor="middle">B only</text>
-      <g class="dag-node add"><title>NFCORE_RNAVAR:RNAVAR:RECALIBRATE:BAM_STATS_SAMTOOLS:SAMTOOLS_STATS</title><rect x="2332" y="482" width="148" height="32" rx="7"/><text x="2406" y="502" text-anchor="middle">NFCORE_RNAVAR:RNAVA…</text></g>
-      <text class="dag-elbl add" x="2406" y="476" text-anchor="middle">B only</text>
-      <g class="dag-node eq"><title>NFCORE_RNAVAR:PREPARE_GENOME:GTF2BED</title><rect x="232" y="22" width="148" height="32" rx="7"/><text x="306" y="42" text-anchor="middle">NFCORE_RNAVAR:PREPA…</text></g>
-      <g class="dag-node add"><title>NFCORE_RNAVAR:PREPARE_GENOME:REMOVEUNKNOWNREGIONS</title><rect x="442" y="354" width="148" height="32" rx="7"/><text x="516" y="374" text-anchor="middle">NFCORE_RNAVAR:PREPA…</text></g>
-      <text class="dag-elbl add" x="516" y="348" text-anchor="middle">B only</text>
-      <g class="dag-node eq"><title>NFCORE_RNAVAR:PREPARE_GENOME:SAMTOOLS_FAIDX</title><rect x="22" y="22" width="148" height="32" rx="7"/><text x="96" y="42" text-anchor="middle">NFCORE_RNAVAR:PREPA…</text></g>
-      <g class="dag-node eq"><title>NFCORE_RNAVAR:RNAVAR:BAM_MARKDUPLICATES_PICARD:BAM_STATS_SAMTOOLS:SAMTOOLS_STATS</title><rect x="1072" y="22" width="148" height="32" rx="7"/><text x="1146" y="42" text-anchor="middle">NFCORE_RNAVAR:RNAVA…</text></g>
-      <g class="dag-node eq"><title>NFCORE_RNAVAR:RNAVAR:FASTQ_ALIGN_STAR:BAM_SORT_STATS_SAMTOOLS_GENOME:SAMTOOLS_SORT</title><rect x="442" y="22" width="148" height="32" rx="7"/><text x="516" y="42" text-anchor="middle">NFCORE_RNAVAR:RNAVA…</text></g>
-      <g class="dag-node eq"><title>NFCORE_RNAVAR:RNAVAR:GATK4_BEDTOINTERVALLIST</title><rect x="652" y="22" width="148" height="32" rx="7"/><text x="726" y="42" text-anchor="middle">NFCORE_RNAVAR:RNAVA…</text></g>
-      <g class="dag-node add"><title>NFCORE_RNAVAR:RNAVAR:TABIX_HAPLOTYPECALLER</title><rect x="2752" y="354" width="148" height="32" rx="7"/><text x="2826" y="374" text-anchor="middle">NFCORE_RNAVAR:RNAVA…</text></g>
-      <text class="dag-elbl add" x="2826" y="348" text-anchor="middle">B only</text>
-      <g class="dag-node eq"><title>NFCORE_RNAVAR:RNAVAR:GATK4_VARIANTFILTRATION</title><rect x="2962" y="22" width="148" height="32" rx="7"/><text x="3036" y="42" text-anchor="middle">NFCORE_RNAVAR:RNAVA…</text></g>
-      <g class="dag-node eq"><title>NFCORE_RNAVAR:RNAVAR:RECALIBRATE:GATK4_APPLYBQSR</title><rect x="1912" y="22" width="148" height="32" rx="7"/><text x="1986" y="42" text-anchor="middle">NFCORE_RNAVAR:RNAVA…</text></g>
-      <g class="dag-node eq"><title>NFCORE_RNAVAR:RNAVAR:RECALIBRATE:SAMTOOLS_INDEX</title><rect x="2122" y="22" width="148" height="32" rx="7"/><text x="2196" y="42" text-anchor="middle">NFCORE_RNAVAR:RNAVA…</text></g>
-      <g class="dag-node eq"><title>NFCORE_RNAVAR:RNAVAR:GATK4_MERGEVCFS</title><rect x="2542" y="86" width="148" height="32" rx="7"/><text x="2616" y="106" text-anchor="middle">NFCORE_RNAVAR:RNAVA…</text></g>
-      <g class="dag-node rem"><title>NFCORE_RNAVAR:RNAVAR:RECALIBRATE:SAMTOOLS_STATS</title><rect x="2332" y="86" width="148" height="32" rx="7"/><text x="2406" y="106" text-anchor="middle">NFCORE_RNAVAR:RNAVA…</text></g>
-      <text class="dag-elbl rem" x="2406" y="80" text-anchor="middle">A only</text>
-      <g class="dag-node rem"><title>NFCORE_RNAVAR:PREPARE_GENOME:REMOVE_UNKNOWN_REGIONS</title><rect x="442" y="86" width="148" height="32" rx="7"/><text x="516" y="106" text-anchor="middle">NFCORE_RNAVAR:PREPA…</text></g>
-      <text class="dag-elbl rem" x="516" y="80" text-anchor="middle">A only</text>
-      <g class="dag-node rem"><title>NFCORE_RNAVAR:RNAVAR:TABIX</title><rect x="2752" y="22" width="148" height="32" rx="7"/><text x="2826" y="42" text-anchor="middle">NFCORE_RNAVAR:RNAVA…</text></g>
-      <text class="dag-elbl rem" x="2826" y="16" text-anchor="middle">A only</text>
-      <g class="dag-node eq"><title>NFCORE_RNAVAR:RNAVAR:BAM_MARKDUPLICATES_PICARD:BAM_STATS_SAMTOOLS:SAMTOOLS_FLAGSTAT</title><rect x="1072" y="86" width="148" height="32" rx="7"/><text x="1146" y="106" text-anchor="middle">NFCORE_RNAVAR:RNAVA…</text></g>
-      <g class="dag-node eq"><title>NFCORE_RNAVAR:RNAVAR:BAM_MARKDUPLICATES_PICARD:BAM_STATS_SAMTOOLS:SAMTOOLS_IDXSTATS</title><rect x="1072" y="150" width="148" height="32" rx="7"/><text x="1146" y="170" text-anchor="middle">NFCORE_RNAVAR:RNAVA…</text></g>
-      <g class="dag-node eq"><title>NFCORE_RNAVAR:RNAVAR:BAM_MARKDUPLICATES_PICARD:PICARD_MARKDUPLICATES</title><rect x="652" y="86" width="148" height="32" rx="7"/><text x="726" y="106" text-anchor="middle">NFCORE_RNAVAR:RNAVA…</text></g>
-      <g class="dag-node eq"><title>NFCORE_RNAVAR:RNAVAR:FASTQC</title><rect x="232" y="86" width="148" height="32" rx="7"/><text x="306" y="106" text-anchor="middle">NFCORE_RNAVAR:RNAVA…</text></g>
-      <g class="dag-node eq"><title>NFCORE_RNAVAR:RNAVAR:FASTQ_ALIGN_STAR:STAR_ALIGN</title><rect x="232" y="150" width="148" height="32" rx="7"/><text x="306" y="170" text-anchor="middle">NFCORE_RNAVAR:RNAVA…</text></g>
-      <g class="dag-node eq"><title>NFCORE_RNAVAR:RNAVAR:GATK4_BASERECALIBRATOR</title><rect x="1702" y="22" width="148" height="32" rx="7"/><text x="1776" y="42" text-anchor="middle">NFCORE_RNAVAR:RNAVA…</text></g>
-      <g class="dag-node eq"><title>NFCORE_RNAVAR:PREPARE_GENOME:GFFREAD</title><rect x="22" y="86" width="148" height="32" rx="7"/><text x="96" y="106" text-anchor="middle">NFCORE_RNAVAR:PREPA…</text></g>
-      <g class="dag-node eq"><title>NFCORE_RNAVAR:RNAVAR:BAM_MARKDUPLICATES_PICARD:SAMTOOLS_INDEX</title><rect x="862" y="214" width="148" height="32" rx="7"/><text x="936" y="234" text-anchor="middle">NFCORE_RNAVAR:RNAVA…</text></g>
-      <g class="dag-node eq"><title>NFCORE_RNAVAR:RNAVAR:CAT_FASTQ</title><rect x="22" y="150" width="148" height="32" rx="7"/><text x="96" y="170" text-anchor="middle">NFCORE_RNAVAR:RNAVA…</text></g>
-      <g class="dag-node eq"><title>NFCORE_RNAVAR:RNAVAR:FASTQ_ALIGN_STAR:BAM_SORT_STATS_SAMTOOLS_GENOME:SAMTOOLS_INDEX</title><rect x="652" y="150" width="148" height="32" rx="7"/><text x="726" y="170" text-anchor="middle">NFCORE_RNAVAR:RNAVA…</text></g>
-      <g class="dag-node eq"><title>NFCORE_RNAVAR:PREPARE_GENOME:UNTAR</title><rect x="22" y="214" width="148" height="32" rx="7"/><text x="96" y="234" text-anchor="middle">NFCORE_RNAVAR:PREPA…</text></g>
-      <g class="dag-node eq"><title>NFCORE_RNAVAR:RNAVAR:SPLITNCIGAR:SAMTOOLS_INDEX</title><rect x="1492" y="22" width="148" height="32" rx="7"/><text x="1566" y="42" text-anchor="middle">NFCORE_RNAVAR:RNAVA…</text></g>
-      <g class="dag-node eq"><title>NFCORE_RNAVAR:RNAVAR:SPLITNCIGAR:SAMTOOLS_MERGE</title><rect x="1282" y="22" width="148" height="32" rx="7"/><text x="1356" y="42" text-anchor="middle">NFCORE_RNAVAR:RNAVA…</text></g>
-      <g class="dag-node eq"><title>NFCORE_RNAVAR:RNAVAR:GATK4_HAPLOTYPECALLER</title><rect x="2332" y="22" width="148" height="32" rx="7"/><text x="2406" y="42" text-anchor="middle">NFCORE_RNAVAR:RNAVA…</text></g>
-      <g class="dag-node eq"><title>NFCORE_RNAVAR:RNAVAR:GATK4_INTERVALLISTTOOLS</title><rect x="862" y="278" width="148" height="32" rx="7"/><text x="936" y="298" text-anchor="middle">NFCORE_RNAVAR:RNAVA…</text></g>
-      <g class="dag-node eq"><title>NFCORE_RNAVAR:RNAVAR:SPLITNCIGAR:GATK4_SPLITNCIGARREADS</title><rect x="1072" y="214" width="148" height="32" rx="7"/><text x="1146" y="234" text-anchor="middle">NFCORE_RNAVAR:RNAVA…</text></g>
+      <path class="dag-edge rem" data-f="18" data-t="1" d="M2900,117 L2908,117 C2934,117 2934,52 2960,52" marker-end="url(#dag1-rem)"/>
+      <path class="dag-edge rem" data-f="7" data-t="19" d="M450,52 C476,52 476,117 502,117 L510,117" marker-end="url(#dag1-rem)"/>
+      <path class="dag-edge rem" data-f="7" data-t="12" d="M450,43 L755,43" marker-end="url(#dag1-rem)"/>
+      <path class="dag-edge rem" data-f="20" data-t="14" d="M3390,43 L3450,43" marker-end="url(#dag1-rem)"/>
+      <path class="dag-edge rem" data-f="15" data-t="18" d="M2410,52 C2438,52 2438,117 2466,117 L2715,117" marker-end="url(#dag1-rem)"/>
+      <path class="dag-edge rem" data-f="16" data-t="18" d="M2655,52 C2681,52 2681,117 2707,117 L2715,117" marker-end="url(#dag1-rem)"/>
+      <path class="dag-edge rem" data-f="17" data-t="20" d="M3145,117 L3153,117 C3179,117 3179,52 3205,52" marker-end="url(#dag1-rem)"/>
+      <path class="dag-edge eq" data-f="21" data-t="1" d="M1430,117 L2904,117 C2932,117 2932,52 2960,52" marker-end="url(#dag1-eq)"/>
+      <path class="dag-edge eq" data-f="22" data-t="1" d="M1430,191 L2904,191 C2932,191 2932,52 2960,52" marker-end="url(#dag1-eq)"/>
+      <path class="dag-edge eq" data-f="10" data-t="1" d="M1430,43 L2960,43" marker-end="url(#dag1-eq)"/>
+      <path class="dag-edge eq" data-f="23" data-t="1" d="M940,117 L2904,117 C2932,117 2932,52 2960,52" marker-end="url(#dag1-eq)"/>
+      <path class="dag-edge eq" data-f="24" data-t="1" d="M450,117 L2904,117 C2932,117 2932,52 2960,52" marker-end="url(#dag1-eq)"/>
+      <path class="dag-edge eq" data-f="25" data-t="1" d="M450,191 L2904,191 C2932,191 2932,52 2960,52" marker-end="url(#dag1-eq)"/>
+      <path class="dag-edge eq" data-f="26" data-t="1" d="M2165,43 L2960,43" marker-end="url(#dag1-eq)"/>
+      <path class="dag-edge eq" data-f="27" data-t="7" d="M205,117 L213,117 C239,117 239,52 265,52" marker-end="url(#dag1-eq)"/>
+      <path class="dag-edge eq" data-f="23" data-t="21" d="M940,117 L1245,117" marker-end="url(#dag1-eq)"/>
+      <path class="dag-edge eq" data-f="28" data-t="21" d="M1185,265 L1193,265 C1219,265 1219,126 1245,126" marker-end="url(#dag1-eq)"/>
+      <path class="dag-edge eq" data-f="23" data-t="22" d="M940,126 C968,126 968,191 996,191 L1245,191" marker-end="url(#dag1-eq)"/>
+      <path class="dag-edge eq" data-f="28" data-t="22" d="M1185,265 L1193,265 C1219,265 1219,200 1245,200" marker-end="url(#dag1-eq)"/>
+      <path class="dag-edge eq" data-f="23" data-t="10" d="M940,117 L1189,117 C1217,117 1217,52 1245,52" marker-end="url(#dag1-eq)"/>
+      <path class="dag-edge eq" data-f="28" data-t="10" d="M1185,265 L1193,265 C1219,265 1219,52 1245,52" marker-end="url(#dag1-eq)"/>
+      <path class="dag-edge eq" data-f="9" data-t="23" d="M205,52 C233,52 233,117 261,117 L755,117" marker-end="url(#dag1-eq)"/>
+      <path class="dag-edge eq" data-f="11" data-t="23" d="M695,52 C721,52 721,117 747,117 L755,117" marker-end="url(#dag1-eq)"/>
+      <path class="dag-edge eq" data-f="23" data-t="28" d="M940,126 C966,126 966,265 992,265 L1000,265" marker-end="url(#dag1-eq)"/>
+      <path class="dag-edge eq" data-f="29" data-t="24" d="M205,191 L213,191 C239,191 239,126 265,126" marker-end="url(#dag1-eq)"/>
+      <path class="dag-edge eq" data-f="30" data-t="0" d="M940,191 L948,191 C974,191 974,52 1000,52" marker-end="url(#dag1-eq)"/>
+      <path class="dag-edge eq" data-f="11" data-t="0" d="M695,43 L1000,43" marker-end="url(#dag1-eq)"/>
+      <path class="dag-edge eq" data-f="30" data-t="2" d="M940,191 L948,191 C974,191 974,126 1000,126" marker-end="url(#dag1-eq)"/>
+      <path class="dag-edge eq" data-f="11" data-t="2" d="M695,52 C723,52 723,117 751,117 L1000,117" marker-end="url(#dag1-eq)"/>
+      <path class="dag-edge eq" data-f="30" data-t="3" d="M940,191 L1000,191" marker-end="url(#dag1-eq)"/>
+      <path class="dag-edge eq" data-f="11" data-t="3" d="M695,52 C723,52 723,191 751,191 L1000,191" marker-end="url(#dag1-eq)"/>
+      <path class="dag-edge eq" data-f="11" data-t="30" d="M695,52 C721,52 721,191 747,191 L755,191" marker-end="url(#dag1-eq)"/>
+      <path class="dag-edge eq" data-f="25" data-t="11" d="M450,191 L458,191 C484,191 484,52 510,52" marker-end="url(#dag1-eq)"/>
+      <path class="dag-edge eq" data-f="27" data-t="25" d="M205,126 C231,126 231,191 257,191 L265,191" marker-end="url(#dag1-eq)"/>
+      <path class="dag-edge eq" data-f="31" data-t="25" d="M205,265 L213,265 C239,265 239,200 265,200" marker-end="url(#dag1-eq)"/>
+      <path class="dag-edge eq" data-f="29" data-t="25" d="M205,191 L265,191" marker-end="url(#dag1-eq)"/>
+      <path class="dag-edge eq" data-f="9" data-t="26" d="M205,43 L1980,43" marker-end="url(#dag1-eq)"/>
+      <path class="dag-edge eq" data-f="12" data-t="26" d="M940,43 L1980,43" marker-end="url(#dag1-eq)"/>
+      <path class="dag-edge eq" data-f="32" data-t="26" d="M1920,43 L1980,43" marker-end="url(#dag1-eq)"/>
+      <path class="dag-edge eq" data-f="33" data-t="26" d="M1675,43 L1980,43" marker-end="url(#dag1-eq)"/>
+      <path class="dag-edge eq" data-f="9" data-t="34" d="M205,43 L2715,43" marker-end="url(#dag1-eq)"/>
+      <path class="dag-edge eq" data-f="35" data-t="34" d="M1185,339 L2659,339 C2687,339 2687,52 2715,52" marker-end="url(#dag1-eq)"/>
+      <path class="dag-edge eq" data-f="15" data-t="34" d="M2410,43 L2715,43" marker-end="url(#dag1-eq)"/>
+      <path class="dag-edge eq" data-f="16" data-t="34" d="M2655,43 L2715,43" marker-end="url(#dag1-eq)"/>
+      <path class="dag-edge eq" data-f="12" data-t="35" d="M940,52 C966,52 966,339 992,339 L1000,339" marker-end="url(#dag1-eq)"/>
+      <path class="dag-edge eq" data-f="34" data-t="17" d="M2900,52 C2926,52 2926,117 2952,117 L2960,117" marker-end="url(#dag1-eq)"/>
+      <path class="dag-edge eq" data-f="9" data-t="14" d="M205,43 L3450,43" marker-end="url(#dag1-eq)"/>
+      <path class="dag-edge eq" data-f="17" data-t="14" d="M3145,117 L3394,117 C3422,117 3422,52 3450,52" marker-end="url(#dag1-eq)"/>
+      <path class="dag-edge eq" data-f="9" data-t="15" d="M205,43 L2225,43" marker-end="url(#dag1-eq)"/>
+      <path class="dag-edge eq" data-f="26" data-t="15" d="M2165,43 L2225,43" marker-end="url(#dag1-eq)"/>
+      <path class="dag-edge eq" data-f="12" data-t="15" d="M940,43 L2225,43" marker-end="url(#dag1-eq)"/>
+      <path class="dag-edge eq" data-f="32" data-t="15" d="M1920,43 L2225,43" marker-end="url(#dag1-eq)"/>
+      <path class="dag-edge eq" data-f="33" data-t="15" d="M1675,43 L2225,43" marker-end="url(#dag1-eq)"/>
+      <path class="dag-edge eq" data-f="15" data-t="16" d="M2410,43 L2470,43" marker-end="url(#dag1-eq)"/>
+      <path class="dag-edge eq" data-f="9" data-t="36" d="M205,52 C233,52 233,265 261,265 L1245,265" marker-end="url(#dag1-eq)"/>
+      <path class="dag-edge eq" data-f="23" data-t="36" d="M940,126 C968,126 968,265 996,265 L1245,265" marker-end="url(#dag1-eq)"/>
+      <path class="dag-edge eq" data-f="28" data-t="36" d="M1185,265 L1245,265" marker-end="url(#dag1-eq)"/>
+      <path class="dag-edge eq" data-f="35" data-t="36" d="M1185,339 L1193,339 C1219,339 1219,274 1245,274" marker-end="url(#dag1-eq)"/>
+      <path class="dag-edge eq" data-f="33" data-t="32" d="M1675,43 L1735,43" marker-end="url(#dag1-eq)"/>
+      <path class="dag-edge eq" data-f="9" data-t="33" d="M205,43 L1490,43" marker-end="url(#dag1-eq)"/>
+      <path class="dag-edge eq" data-f="36" data-t="33" d="M1430,265 L1438,265 C1464,265 1464,52 1490,52" marker-end="url(#dag1-eq)"/>
+      <path class="dag-edge add" data-f="0" data-t="1" d="M1185,43 L2960,43" marker-end="url(#dag1-add)"/>
+      <path class="dag-edge add" data-f="2" data-t="1" d="M1185,117 L2904,117 C2932,117 2932,52 2960,52" marker-end="url(#dag1-add)"/>
+      <path class="dag-edge add" data-f="3" data-t="1" d="M1185,191 L2904,191 C2932,191 2932,52 2960,52" marker-end="url(#dag1-add)"/>
+      <path class="dag-edge add" data-f="4" data-t="1" d="M2900,425 L2908,425 C2934,425 2934,52 2960,52" marker-end="url(#dag1-add)"/>
+      <path class="dag-edge add" data-f="5" data-t="1" d="M2900,499 L2908,499 C2934,499 2934,52 2960,52" marker-end="url(#dag1-add)"/>
+      <path class="dag-edge add" data-f="6" data-t="1" d="M2900,573 L2908,573 C2934,573 2934,52 2960,52" marker-end="url(#dag1-add)"/>
+      <path class="dag-edge add" data-f="7" data-t="8" d="M450,52 C476,52 476,425 502,425 L510,425" marker-end="url(#dag1-add)"/>
+      <path class="dag-edge add" data-f="9" data-t="10" d="M205,43 L1245,43" marker-end="url(#dag1-add)"/>
+      <path class="dag-edge add" data-f="9" data-t="3" d="M205,52 C233,52 233,191 261,191 L1000,191" marker-end="url(#dag1-add)"/>
+      <path class="dag-edge add" data-f="9" data-t="11" d="M205,43 L510,43" marker-end="url(#dag1-add)"/>
+      <path class="dag-edge add" data-f="8" data-t="12" d="M695,425 L703,425 C729,425 729,52 755,52" marker-end="url(#dag1-add)"/>
+      <path class="dag-edge add" data-f="13" data-t="14" d="M3390,425 L3398,425 C3424,425 3424,52 3450,52" marker-end="url(#dag1-add)"/>
+      <path class="dag-edge add" data-f="15" data-t="4" d="M2410,52 C2438,52 2438,425 2466,425 L2715,425" marker-end="url(#dag1-add)"/>
+      <path class="dag-edge add" data-f="16" data-t="4" d="M2655,52 C2681,52 2681,425 2707,425 L2715,425" marker-end="url(#dag1-add)"/>
+      <path class="dag-edge add" data-f="15" data-t="5" d="M2410,52 C2438,52 2438,499 2466,499 L2715,499" marker-end="url(#dag1-add)"/>
+      <path class="dag-edge add" data-f="16" data-t="5" d="M2655,52 C2681,52 2681,499 2707,499 L2715,499" marker-end="url(#dag1-add)"/>
+      <path class="dag-edge add" data-f="9" data-t="6" d="M205,52 C233,52 233,573 261,573 L2715,573" marker-end="url(#dag1-add)"/>
+      <path class="dag-edge add" data-f="15" data-t="6" d="M2410,52 C2438,52 2438,573 2466,573 L2715,573" marker-end="url(#dag1-add)"/>
+      <path class="dag-edge add" data-f="16" data-t="6" d="M2655,52 C2681,52 2681,573 2707,573 L2715,573" marker-end="url(#dag1-add)"/>
+      <path class="dag-edge add" data-f="17" data-t="13" d="M3145,126 C3171,126 3171,425 3197,425 L3205,425" marker-end="url(#dag1-add)"/>
+      <text class="dag-elbl rem" data-f="7" data-t="12" x="602" y="35" text-anchor="middle">A only</text>
+      <g class="dag-node eq" data-n="0" tabindex="0"><title>NFCORE_RNAVAR:RNAVAR:FASTQ_ALIGN_STAR:BAM_SORT_STATS_SAMTOOLS_GENOME:BAM_STATS_SAMTOOLS:SAMTOOLS_FLAGSTAT</title><rect x="1002" y="22" width="183" height="42" rx="7"/><text x="1093" y="40" text-anchor="middle">SAMTOOLS_FLAGSTAT</text><text class="dag-scope" x="1093" y="54" text-anchor="middle">…_GENOME:BAM_STATS_SAMTOOLS</text></g>
+      <g class="dag-node eq" data-n="1" tabindex="0"><title>MULTIQC</title><rect x="2962" y="22" width="183" height="42" rx="7"/><text x="3053" y="47" text-anchor="middle">MULTIQC</text></g>
+      <g class="dag-node eq" data-n="2" tabindex="0"><title>NFCORE_RNAVAR:RNAVAR:FASTQ_ALIGN_STAR:BAM_SORT_STATS_SAMTOOLS_GENOME:BAM_STATS_SAMTOOLS:SAMTOOLS_IDXSTATS</title><rect x="1002" y="96" width="183" height="42" rx="7"/><text x="1093" y="114" text-anchor="middle">SAMTOOLS_IDXSTATS</text><text class="dag-scope" x="1093" y="128" text-anchor="middle">…_GENOME:BAM_STATS_SAMTOOLS</text></g>
+      <g class="dag-node eq" data-n="3" tabindex="0"><title>NFCORE_RNAVAR:RNAVAR:FASTQ_ALIGN_STAR:BAM_SORT_STATS_SAMTOOLS_GENOME:BAM_STATS_SAMTOOLS:SAMTOOLS_STATS</title><rect x="1002" y="170" width="183" height="42" rx="7"/><text x="1093" y="188" text-anchor="middle">SAMTOOLS_STATS</text><text class="dag-scope" x="1093" y="202" text-anchor="middle">…_GENOME:BAM_STATS_SAMTOOLS</text></g>
+      <g class="dag-node add" data-n="4" tabindex="0"><title>NFCORE_RNAVAR:RNAVAR:RECALIBRATE:BAM_STATS_SAMTOOLS:SAMTOOLS_FLAGSTAT</title><rect x="2717" y="404" width="183" height="42" rx="7"/><text x="2808" y="422" text-anchor="middle">SAMTOOLS_FLAGSTAT</text><text class="dag-scope" x="2808" y="436" text-anchor="middle">…LIBRATE:BAM_STATS_SAMTOOLS</text></g>
+      <text class="dag-elbl add" data-n="4" x="2808" y="398" text-anchor="middle">B only</text>
+      <g class="dag-node add" data-n="5" tabindex="0"><title>NFCORE_RNAVAR:RNAVAR:RECALIBRATE:BAM_STATS_SAMTOOLS:SAMTOOLS_IDXSTATS</title><rect x="2717" y="478" width="183" height="42" rx="7"/><text x="2808" y="496" text-anchor="middle">SAMTOOLS_IDXSTATS</text><text class="dag-scope" x="2808" y="510" text-anchor="middle">…LIBRATE:BAM_STATS_SAMTOOLS</text></g>
+      <text class="dag-elbl add" data-n="5" x="2808" y="472" text-anchor="middle">B only</text>
+      <g class="dag-node add" data-n="6" tabindex="0"><title>NFCORE_RNAVAR:RNAVAR:RECALIBRATE:BAM_STATS_SAMTOOLS:SAMTOOLS_STATS</title><rect x="2717" y="552" width="183" height="42" rx="7"/><text x="2808" y="570" text-anchor="middle">SAMTOOLS_STATS</text><text class="dag-scope" x="2808" y="584" text-anchor="middle">…LIBRATE:BAM_STATS_SAMTOOLS</text></g>
+      <text class="dag-elbl add" data-n="6" x="2808" y="546" text-anchor="middle">B only</text>
+      <g class="dag-node eq" data-n="7" tabindex="0"><title>NFCORE_RNAVAR:PREPARE_GENOME:GTF2BED</title><rect x="267" y="22" width="183" height="42" rx="7"/><text x="358" y="40" text-anchor="middle">GTF2BED</text><text class="dag-scope" x="358" y="54" text-anchor="middle">PREPARE_GENOME</text></g>
+      <g class="dag-node add" data-n="8" tabindex="0"><title>NFCORE_RNAVAR:PREPARE_GENOME:REMOVEUNKNOWNREGIONS</title><rect x="512" y="404" width="183" height="42" rx="7"/><text x="603" y="422" text-anchor="middle">REMOVEUNKNOWNREGIONS</text><text class="dag-scope" x="603" y="436" text-anchor="middle">PREPARE_GENOME</text></g>
+      <text class="dag-elbl add" data-n="8" x="603" y="398" text-anchor="middle">B only</text>
+      <g class="dag-node eq" data-n="9" tabindex="0"><title>NFCORE_RNAVAR:PREPARE_GENOME:SAMTOOLS_FAIDX</title><rect x="22" y="22" width="183" height="42" rx="7"/><text x="113" y="40" text-anchor="middle">SAMTOOLS_FAIDX</text><text class="dag-scope" x="113" y="54" text-anchor="middle">PREPARE_GENOME</text></g>
+      <g class="dag-node eq" data-n="10" tabindex="0"><title>NFCORE_RNAVAR:RNAVAR:BAM_MARKDUPLICATES_PICARD:BAM_STATS_SAMTOOLS:SAMTOOLS_STATS</title><rect x="1247" y="22" width="183" height="42" rx="7"/><text x="1338" y="40" text-anchor="middle">SAMTOOLS_STATS</text><text class="dag-scope" x="1338" y="54" text-anchor="middle">…_PICARD:BAM_STATS_SAMTOOLS</text></g>
+      <g class="dag-node eq" data-n="11" tabindex="0"><title>NFCORE_RNAVAR:RNAVAR:FASTQ_ALIGN_STAR:BAM_SORT_STATS_SAMTOOLS_GENOME:SAMTOOLS_SORT</title><rect x="512" y="22" width="183" height="42" rx="7"/><text x="603" y="40" text-anchor="middle">SAMTOOLS_SORT</text><text class="dag-scope" x="603" y="54" text-anchor="middle">…SORT_STATS_SAMTOOLS_GENOME</text></g>
+      <g class="dag-node eq" data-n="12" tabindex="0"><title>NFCORE_RNAVAR:RNAVAR:GATK4_BEDTOINTERVALLIST</title><rect x="757" y="22" width="183" height="42" rx="7"/><text x="848" y="40" text-anchor="middle">GATK4_BEDTOINTERVALLIST</text><text class="dag-scope" x="848" y="54" text-anchor="middle">RNAVAR</text></g>
+      <g class="dag-node add" data-n="13" tabindex="0"><title>NFCORE_RNAVAR:RNAVAR:TABIX_HAPLOTYPECALLER</title><rect x="3207" y="404" width="183" height="42" rx="7"/><text x="3298" y="422" text-anchor="middle">TABIX_HAPLOTYPECALLER</text><text class="dag-scope" x="3298" y="436" text-anchor="middle">RNAVAR</text></g>
+      <text class="dag-elbl add" data-n="13" x="3298" y="398" text-anchor="middle">B only</text>
+      <g class="dag-node eq" data-n="14" tabindex="0"><title>NFCORE_RNAVAR:RNAVAR:GATK4_VARIANTFILTRATION</title><rect x="3452" y="22" width="183" height="42" rx="7"/><text x="3543" y="40" text-anchor="middle">GATK4_VARIANTFILTRATION</text><text class="dag-scope" x="3543" y="54" text-anchor="middle">RNAVAR</text></g>
+      <g class="dag-node eq" data-n="15" tabindex="0"><title>NFCORE_RNAVAR:RNAVAR:RECALIBRATE:GATK4_APPLYBQSR</title><rect x="2227" y="22" width="183" height="42" rx="7"/><text x="2318" y="40" text-anchor="middle">GATK4_APPLYBQSR</text><text class="dag-scope" x="2318" y="54" text-anchor="middle">RNAVAR:RECALIBRATE</text></g>
+      <g class="dag-node eq" data-n="16" tabindex="0"><title>NFCORE_RNAVAR:RNAVAR:RECALIBRATE:SAMTOOLS_INDEX</title><rect x="2472" y="22" width="183" height="42" rx="7"/><text x="2563" y="40" text-anchor="middle">SAMTOOLS_INDEX</text><text class="dag-scope" x="2563" y="54" text-anchor="middle">RNAVAR:RECALIBRATE</text></g>
+      <g class="dag-node eq" data-n="17" tabindex="0"><title>NFCORE_RNAVAR:RNAVAR:GATK4_MERGEVCFS</title><rect x="2962" y="96" width="183" height="42" rx="7"/><text x="3053" y="114" text-anchor="middle">GATK4_MERGEVCFS</text><text class="dag-scope" x="3053" y="128" text-anchor="middle">RNAVAR</text></g>
+      <g class="dag-node rem" data-n="18" tabindex="0"><title>NFCORE_RNAVAR:RNAVAR:RECALIBRATE:SAMTOOLS_STATS</title><rect x="2717" y="96" width="183" height="42" rx="7"/><text x="2808" y="114" text-anchor="middle">SAMTOOLS_STATS</text><text class="dag-scope" x="2808" y="128" text-anchor="middle">RNAVAR:RECALIBRATE</text></g>
+      <text class="dag-elbl rem" data-n="18" x="2808" y="90" text-anchor="middle">A only</text>
+      <g class="dag-node rem" data-n="19" tabindex="0"><title>NFCORE_RNAVAR:PREPARE_GENOME:REMOVE_UNKNOWN_REGIONS</title><rect x="512" y="96" width="183" height="42" rx="7"/><text x="603" y="114" text-anchor="middle">REMOVE_UNKNOWN_REGIONS</text><text class="dag-scope" x="603" y="128" text-anchor="middle">PREPARE_GENOME</text></g>
+      <text class="dag-elbl rem" data-n="19" x="603" y="90" text-anchor="middle">A only</text>
+      <g class="dag-node rem" data-n="20" tabindex="0"><title>NFCORE_RNAVAR:RNAVAR:TABIX</title><rect x="3207" y="22" width="183" height="42" rx="7"/><text x="3298" y="40" text-anchor="middle">TABIX</text><text class="dag-scope" x="3298" y="54" text-anchor="middle">RNAVAR</text></g>
+      <text class="dag-elbl rem" data-n="20" x="3298" y="16" text-anchor="middle">A only</text>
+      <g class="dag-node eq" data-n="21" tabindex="0"><title>NFCORE_RNAVAR:RNAVAR:BAM_MARKDUPLICATES_PICARD:BAM_STATS_SAMTOOLS:SAMTOOLS_FLAGSTAT</title><rect x="1247" y="96" width="183" height="42" rx="7"/><text x="1338" y="114" text-anchor="middle">SAMTOOLS_FLAGSTAT</text><text class="dag-scope" x="1338" y="128" text-anchor="middle">…_PICARD:BAM_STATS_SAMTOOLS</text></g>
+      <g class="dag-node eq" data-n="22" tabindex="0"><title>NFCORE_RNAVAR:RNAVAR:BAM_MARKDUPLICATES_PICARD:BAM_STATS_SAMTOOLS:SAMTOOLS_IDXSTATS</title><rect x="1247" y="170" width="183" height="42" rx="7"/><text x="1338" y="188" text-anchor="middle">SAMTOOLS_IDXSTATS</text><text class="dag-scope" x="1338" y="202" text-anchor="middle">…_PICARD:BAM_STATS_SAMTOOLS</text></g>
+      <g class="dag-node eq" data-n="23" tabindex="0"><title>NFCORE_RNAVAR:RNAVAR:BAM_MARKDUPLICATES_PICARD:PICARD_MARKDUPLICATES</title><rect x="757" y="96" width="183" height="42" rx="7"/><text x="848" y="114" text-anchor="middle">PICARD_MARKDUPLICATES</text><text class="dag-scope" x="848" y="128" text-anchor="middle">…:BAM_MARKDUPLICATES_PICARD</text></g>
+      <g class="dag-node eq" data-n="24" tabindex="0"><title>NFCORE_RNAVAR:RNAVAR:FASTQC</title><rect x="267" y="96" width="183" height="42" rx="7"/><text x="358" y="114" text-anchor="middle">FASTQC</text><text class="dag-scope" x="358" y="128" text-anchor="middle">RNAVAR</text></g>
+      <g class="dag-node eq" data-n="25" tabindex="0"><title>NFCORE_RNAVAR:RNAVAR:FASTQ_ALIGN_STAR:STAR_ALIGN</title><rect x="267" y="170" width="183" height="42" rx="7"/><text x="358" y="188" text-anchor="middle">STAR_ALIGN</text><text class="dag-scope" x="358" y="202" text-anchor="middle">RNAVAR:FASTQ_ALIGN_STAR</text></g>
+      <g class="dag-node eq" data-n="26" tabindex="0"><title>NFCORE_RNAVAR:RNAVAR:GATK4_BASERECALIBRATOR</title><rect x="1982" y="22" width="183" height="42" rx="7"/><text x="2073" y="40" text-anchor="middle">GATK4_BASERECALIBRATOR</text><text class="dag-scope" x="2073" y="54" text-anchor="middle">RNAVAR</text></g>
+      <g class="dag-node eq" data-n="27" tabindex="0"><title>NFCORE_RNAVAR:PREPARE_GENOME:GFFREAD</title><rect x="22" y="96" width="183" height="42" rx="7"/><text x="113" y="114" text-anchor="middle">GFFREAD</text><text class="dag-scope" x="113" y="128" text-anchor="middle">PREPARE_GENOME</text></g>
+      <g class="dag-node eq" data-n="28" tabindex="0"><title>NFCORE_RNAVAR:RNAVAR:BAM_MARKDUPLICATES_PICARD:SAMTOOLS_INDEX</title><rect x="1002" y="244" width="183" height="42" rx="7"/><text x="1093" y="262" text-anchor="middle">SAMTOOLS_INDEX</text><text class="dag-scope" x="1093" y="276" text-anchor="middle">…:BAM_MARKDUPLICATES_PICARD</text></g>
+      <g class="dag-node eq" data-n="29" tabindex="0"><title>NFCORE_RNAVAR:RNAVAR:CAT_FASTQ</title><rect x="22" y="170" width="183" height="42" rx="7"/><text x="113" y="188" text-anchor="middle">CAT_FASTQ</text><text class="dag-scope" x="113" y="202" text-anchor="middle">RNAVAR</text></g>
+      <g class="dag-node eq" data-n="30" tabindex="0"><title>NFCORE_RNAVAR:RNAVAR:FASTQ_ALIGN_STAR:BAM_SORT_STATS_SAMTOOLS_GENOME:SAMTOOLS_INDEX</title><rect x="757" y="170" width="183" height="42" rx="7"/><text x="848" y="188" text-anchor="middle">SAMTOOLS_INDEX</text><text class="dag-scope" x="848" y="202" text-anchor="middle">…SORT_STATS_SAMTOOLS_GENOME</text></g>
+      <g class="dag-node eq" data-n="31" tabindex="0"><title>NFCORE_RNAVAR:PREPARE_GENOME:UNTAR</title><rect x="22" y="244" width="183" height="42" rx="7"/><text x="113" y="262" text-anchor="middle">UNTAR</text><text class="dag-scope" x="113" y="276" text-anchor="middle">PREPARE_GENOME</text></g>
+      <g class="dag-node eq" data-n="32" tabindex="0"><title>NFCORE_RNAVAR:RNAVAR:SPLITNCIGAR:SAMTOOLS_INDEX</title><rect x="1737" y="22" width="183" height="42" rx="7"/><text x="1828" y="40" text-anchor="middle">SAMTOOLS_INDEX</text><text class="dag-scope" x="1828" y="54" text-anchor="middle">RNAVAR:SPLITNCIGAR</text></g>
+      <g class="dag-node eq" data-n="33" tabindex="0"><title>NFCORE_RNAVAR:RNAVAR:SPLITNCIGAR:SAMTOOLS_MERGE</title><rect x="1492" y="22" width="183" height="42" rx="7"/><text x="1583" y="40" text-anchor="middle">SAMTOOLS_MERGE</text><text class="dag-scope" x="1583" y="54" text-anchor="middle">RNAVAR:SPLITNCIGAR</text></g>
+      <g class="dag-node eq" data-n="34" tabindex="0"><title>NFCORE_RNAVAR:RNAVAR:GATK4_HAPLOTYPECALLER</title><rect x="2717" y="22" width="183" height="42" rx="7"/><text x="2808" y="40" text-anchor="middle">GATK4_HAPLOTYPECALLER</text><text class="dag-scope" x="2808" y="54" text-anchor="middle">RNAVAR</text></g>
+      <g class="dag-node eq" data-n="35" tabindex="0"><title>NFCORE_RNAVAR:RNAVAR:GATK4_INTERVALLISTTOOLS</title><rect x="1002" y="318" width="183" height="42" rx="7"/><text x="1093" y="336" text-anchor="middle">GATK4_INTERVALLISTTOOLS</text><text class="dag-scope" x="1093" y="350" text-anchor="middle">RNAVAR</text></g>
+      <g class="dag-node eq" data-n="36" tabindex="0"><title>NFCORE_RNAVAR:RNAVAR:SPLITNCIGAR:GATK4_SPLITNCIGARREADS</title><rect x="1247" y="244" width="183" height="42" rx="7"/><text x="1338" y="262" text-anchor="middle">GATK4_SPLITNCIGARREADS</text><text class="dag-scope" x="1338" y="276" text-anchor="middle">RNAVAR:SPLITNCIGAR</text></g>
     </svg>
+    <svg class="dag-svg" data-view="focus" hidden viewBox="0 0 2677 542" width="2677" height="542" role="img" aria-label="Process wiring diagram">
+      <defs>
+        <marker id="dag2-eq" markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto" markerUnits="userSpaceOnUse"><path class="dag-ah eq" d="M0,0 L7,3 L0,6 Z"/></marker>
+        <marker id="dag2-add" markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto" markerUnits="userSpaceOnUse"><path class="dag-ah add" d="M0,0 L7,3 L0,6 Z"/></marker>
+        <marker id="dag2-rem" markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto" markerUnits="userSpaceOnUse"><path class="dag-ah rem" d="M0,0 L7,3 L0,6 Z"/></marker>
+      </defs>
+      <path class="dag-edge rem" data-f="18" data-t="1" d="M1920,117 L1928,117 C1954,117 1954,52 1980,52" marker-end="url(#dag2-rem)"/>
+      <path class="dag-edge rem" data-f="7" data-t="19" d="M450,52 C476,52 476,117 502,117 L510,117" marker-end="url(#dag2-rem)"/>
+      <path class="dag-edge rem" data-f="7" data-t="12" d="M450,52 C478,52 478,265 506,265 L755,265" marker-end="url(#dag2-rem)"/>
+      <path class="dag-edge rem" data-f="20" data-t="14" d="M2410,43 L2470,43" marker-end="url(#dag2-rem)"/>
+      <path class="dag-edge rem" data-f="15" data-t="18" d="M1430,117 L1735,117" marker-end="url(#dag2-rem)"/>
+      <path class="dag-edge rem" data-f="16" data-t="18" d="M1675,52 C1701,52 1701,117 1727,117 L1735,117" marker-end="url(#dag2-rem)"/>
+      <path class="dag-edge rem" data-f="17" data-t="20" d="M2165,117 L2173,117 C2199,117 2199,52 2225,52" marker-end="url(#dag2-rem)"/>
+      <path class="dag-edge eq" data-f="21" data-t="1" d="M1185,43 L1980,43" marker-end="url(#dag2-eq)"/>
+      <path class="dag-edge eq" data-f="10" data-t="1" d="M1430,43 L1980,43" marker-end="url(#dag2-eq)"/>
+      <path class="dag-edge eq" data-f="22" data-t="1" d="M205,117 L1924,117 C1952,117 1952,52 1980,52" marker-end="url(#dag2-eq)"/>
+      <path class="dag-edge eq" data-f="22" data-t="7" d="M205,117 L213,117 C239,117 239,52 265,52" marker-end="url(#dag2-eq)"/>
+      <path class="dag-edge eq" data-f="21" data-t="10" d="M1185,43 L1245,43" marker-end="url(#dag2-eq)"/>
+      <path class="dag-edge eq" data-f="9" data-t="21" d="M205,43 L1000,43" marker-end="url(#dag2-eq)"/>
+      <path class="dag-edge eq" data-f="11" data-t="21" d="M450,117 L944,117 C972,117 972,52 1000,52" marker-end="url(#dag2-eq)"/>
+      <path class="dag-edge eq" data-f="23" data-t="0" d="M695,43 L755,43" marker-end="url(#dag2-eq)"/>
+      <path class="dag-edge eq" data-f="11" data-t="0" d="M450,117 L699,117 C727,117 727,52 755,52" marker-end="url(#dag2-eq)"/>
+      <path class="dag-edge eq" data-f="23" data-t="2" d="M695,52 C721,52 721,117 747,117 L755,117" marker-end="url(#dag2-eq)"/>
+      <path class="dag-edge eq" data-f="11" data-t="2" d="M450,117 L755,117" marker-end="url(#dag2-eq)"/>
+      <path class="dag-edge eq" data-f="23" data-t="3" d="M695,52 C721,52 721,191 747,191 L755,191" marker-end="url(#dag2-eq)"/>
+      <path class="dag-edge eq" data-f="11" data-t="3" d="M450,126 C478,126 478,191 506,191 L755,191" marker-end="url(#dag2-eq)"/>
+      <path class="dag-edge eq" data-f="11" data-t="23" d="M450,117 L458,117 C484,117 484,52 510,52" marker-end="url(#dag2-eq)"/>
+      <path class="dag-edge eq" data-f="22" data-t="11" d="M205,117 L265,117" marker-end="url(#dag2-eq)"/>
+      <path class="dag-edge eq" data-f="12" data-t="21" d="M940,265 L948,265 C974,265 974,52 1000,52" marker-end="url(#dag2-eq)"/>
+      <path class="dag-edge eq" data-f="9" data-t="24" d="M205,43 L1735,43" marker-end="url(#dag2-eq)"/>
+      <path class="dag-edge eq" data-f="21" data-t="24" d="M1185,43 L1735,43" marker-end="url(#dag2-eq)"/>
+      <path class="dag-edge eq" data-f="15" data-t="24" d="M1430,117 L1679,117 C1707,117 1707,52 1735,52" marker-end="url(#dag2-eq)"/>
+      <path class="dag-edge eq" data-f="16" data-t="24" d="M1675,43 L1735,43" marker-end="url(#dag2-eq)"/>
+      <path class="dag-edge eq" data-f="24" data-t="17" d="M1920,52 C1946,52 1946,117 1972,117 L1980,117" marker-end="url(#dag2-eq)"/>
+      <path class="dag-edge eq" data-f="9" data-t="14" d="M205,43 L2470,43" marker-end="url(#dag2-eq)"/>
+      <path class="dag-edge eq" data-f="17" data-t="14" d="M2165,117 L2414,117 C2442,117 2442,52 2470,52" marker-end="url(#dag2-eq)"/>
+      <path class="dag-edge eq" data-f="9" data-t="15" d="M205,52 C233,52 233,117 261,117 L1245,117" marker-end="url(#dag2-eq)"/>
+      <path class="dag-edge eq" data-f="21" data-t="15" d="M1185,52 C1211,52 1211,117 1237,117 L1245,117" marker-end="url(#dag2-eq)"/>
+      <path class="dag-edge eq" data-f="12" data-t="15" d="M940,265 L1189,265 C1217,265 1217,126 1245,126" marker-end="url(#dag2-eq)"/>
+      <path class="dag-edge eq" data-f="15" data-t="16" d="M1430,117 L1438,117 C1464,117 1464,52 1490,52" marker-end="url(#dag2-eq)"/>
+      <path class="dag-edge add" data-f="0" data-t="1" d="M940,43 L1980,43" marker-end="url(#dag2-add)"/>
+      <path class="dag-edge add" data-f="2" data-t="1" d="M940,117 L1924,117 C1952,117 1952,52 1980,52" marker-end="url(#dag2-add)"/>
+      <path class="dag-edge add" data-f="3" data-t="1" d="M940,191 L1924,191 C1952,191 1952,52 1980,52" marker-end="url(#dag2-add)"/>
+      <path class="dag-edge add" data-f="4" data-t="1" d="M1920,351 L1928,351 C1954,351 1954,52 1980,52" marker-end="url(#dag2-add)"/>
+      <path class="dag-edge add" data-f="5" data-t="1" d="M1920,425 L1928,425 C1954,425 1954,52 1980,52" marker-end="url(#dag2-add)"/>
+      <path class="dag-edge add" data-f="6" data-t="1" d="M1920,499 L1928,499 C1954,499 1954,52 1980,52" marker-end="url(#dag2-add)"/>
+      <path class="dag-edge add" data-f="7" data-t="8" d="M450,52 C476,52 476,351 502,351 L510,351" marker-end="url(#dag2-add)"/>
+      <path class="dag-edge add" data-f="9" data-t="10" d="M205,43 L1245,43" marker-end="url(#dag2-add)"/>
+      <path class="dag-edge add" data-f="9" data-t="3" d="M205,52 C233,52 233,191 261,191 L755,191" marker-end="url(#dag2-add)"/>
+      <path class="dag-edge add" data-f="9" data-t="11" d="M205,52 C231,52 231,117 257,117 L265,117" marker-end="url(#dag2-add)"/>
+      <path class="dag-edge add" data-f="8" data-t="12" d="M695,351 L703,351 C729,351 729,274 755,274" marker-end="url(#dag2-add)"/>
+      <path class="dag-edge add" data-f="13" data-t="14" d="M2410,351 L2418,351 C2444,351 2444,52 2470,52" marker-end="url(#dag2-add)"/>
+      <path class="dag-edge add" data-f="15" data-t="4" d="M1430,126 C1458,126 1458,351 1486,351 L1735,351" marker-end="url(#dag2-add)"/>
+      <path class="dag-edge add" data-f="16" data-t="4" d="M1675,52 C1701,52 1701,351 1727,351 L1735,351" marker-end="url(#dag2-add)"/>
+      <path class="dag-edge add" data-f="15" data-t="5" d="M1430,126 C1458,126 1458,425 1486,425 L1735,425" marker-end="url(#dag2-add)"/>
+      <path class="dag-edge add" data-f="16" data-t="5" d="M1675,52 C1701,52 1701,425 1727,425 L1735,425" marker-end="url(#dag2-add)"/>
+      <path class="dag-edge add" data-f="9" data-t="6" d="M205,52 C233,52 233,499 261,499 L1735,499" marker-end="url(#dag2-add)"/>
+      <path class="dag-edge add" data-f="15" data-t="6" d="M1430,126 C1458,126 1458,499 1486,499 L1735,499" marker-end="url(#dag2-add)"/>
+      <path class="dag-edge add" data-f="16" data-t="6" d="M1675,52 C1701,52 1701,499 1727,499 L1735,499" marker-end="url(#dag2-add)"/>
+      <path class="dag-edge add" data-f="17" data-t="13" d="M2165,126 C2191,126 2191,351 2217,351 L2225,351" marker-end="url(#dag2-add)"/>
+      <text class="dag-elbl rem" data-f="15" data-t="18" x="1582" y="109" text-anchor="middle">A only</text>
+      <g class="dag-node eq" data-n="0" tabindex="0"><title>NFCORE_RNAVAR:RNAVAR:FASTQ_ALIGN_STAR:BAM_SORT_STATS_SAMTOOLS_GENOME:BAM_STATS_SAMTOOLS:SAMTOOLS_FLAGSTAT</title><rect x="757" y="22" width="183" height="42" rx="7"/><text x="848" y="40" text-anchor="middle">SAMTOOLS_FLAGSTAT</text><text class="dag-scope" x="848" y="54" text-anchor="middle">…_GENOME:BAM_STATS_SAMTOOLS</text></g>
+      <g class="dag-node eq" data-n="1" tabindex="0"><title>MULTIQC</title><rect x="1982" y="22" width="183" height="42" rx="7"/><text x="2073" y="47" text-anchor="middle">MULTIQC</text></g>
+      <g class="dag-node eq" data-n="2" tabindex="0"><title>NFCORE_RNAVAR:RNAVAR:FASTQ_ALIGN_STAR:BAM_SORT_STATS_SAMTOOLS_GENOME:BAM_STATS_SAMTOOLS:SAMTOOLS_IDXSTATS</title><rect x="757" y="96" width="183" height="42" rx="7"/><text x="848" y="114" text-anchor="middle">SAMTOOLS_IDXSTATS</text><text class="dag-scope" x="848" y="128" text-anchor="middle">…_GENOME:BAM_STATS_SAMTOOLS</text></g>
+      <g class="dag-node eq" data-n="3" tabindex="0"><title>NFCORE_RNAVAR:RNAVAR:FASTQ_ALIGN_STAR:BAM_SORT_STATS_SAMTOOLS_GENOME:BAM_STATS_SAMTOOLS:SAMTOOLS_STATS</title><rect x="757" y="170" width="183" height="42" rx="7"/><text x="848" y="188" text-anchor="middle">SAMTOOLS_STATS</text><text class="dag-scope" x="848" y="202" text-anchor="middle">…_GENOME:BAM_STATS_SAMTOOLS</text></g>
+      <g class="dag-node add" data-n="4" tabindex="0"><title>NFCORE_RNAVAR:RNAVAR:RECALIBRATE:BAM_STATS_SAMTOOLS:SAMTOOLS_FLAGSTAT</title><rect x="1737" y="330" width="183" height="42" rx="7"/><text x="1828" y="348" text-anchor="middle">SAMTOOLS_FLAGSTAT</text><text class="dag-scope" x="1828" y="362" text-anchor="middle">…LIBRATE:BAM_STATS_SAMTOOLS</text></g>
+      <text class="dag-elbl add" data-n="4" x="1828" y="324" text-anchor="middle">B only</text>
+      <g class="dag-node add" data-n="5" tabindex="0"><title>NFCORE_RNAVAR:RNAVAR:RECALIBRATE:BAM_STATS_SAMTOOLS:SAMTOOLS_IDXSTATS</title><rect x="1737" y="404" width="183" height="42" rx="7"/><text x="1828" y="422" text-anchor="middle">SAMTOOLS_IDXSTATS</text><text class="dag-scope" x="1828" y="436" text-anchor="middle">…LIBRATE:BAM_STATS_SAMTOOLS</text></g>
+      <text class="dag-elbl add" data-n="5" x="1828" y="398" text-anchor="middle">B only</text>
+      <g class="dag-node add" data-n="6" tabindex="0"><title>NFCORE_RNAVAR:RNAVAR:RECALIBRATE:BAM_STATS_SAMTOOLS:SAMTOOLS_STATS</title><rect x="1737" y="478" width="183" height="42" rx="7"/><text x="1828" y="496" text-anchor="middle">SAMTOOLS_STATS</text><text class="dag-scope" x="1828" y="510" text-anchor="middle">…LIBRATE:BAM_STATS_SAMTOOLS</text></g>
+      <text class="dag-elbl add" data-n="6" x="1828" y="472" text-anchor="middle">B only</text>
+      <g class="dag-node eq" data-n="7" tabindex="0"><title>NFCORE_RNAVAR:PREPARE_GENOME:GTF2BED</title><rect x="267" y="22" width="183" height="42" rx="7"/><text x="358" y="40" text-anchor="middle">GTF2BED</text><text class="dag-scope" x="358" y="54" text-anchor="middle">PREPARE_GENOME</text></g>
+      <g class="dag-node add" data-n="8" tabindex="0"><title>NFCORE_RNAVAR:PREPARE_GENOME:REMOVEUNKNOWNREGIONS</title><rect x="512" y="330" width="183" height="42" rx="7"/><text x="603" y="348" text-anchor="middle">REMOVEUNKNOWNREGIONS</text><text class="dag-scope" x="603" y="362" text-anchor="middle">PREPARE_GENOME</text></g>
+      <text class="dag-elbl add" data-n="8" x="603" y="324" text-anchor="middle">B only</text>
+      <g class="dag-node eq" data-n="9" tabindex="0"><title>NFCORE_RNAVAR:PREPARE_GENOME:SAMTOOLS_FAIDX</title><rect x="22" y="22" width="183" height="42" rx="7"/><text x="113" y="40" text-anchor="middle">SAMTOOLS_FAIDX</text><text class="dag-scope" x="113" y="54" text-anchor="middle">PREPARE_GENOME</text></g>
+      <g class="dag-node eq" data-n="10" tabindex="0"><title>NFCORE_RNAVAR:RNAVAR:BAM_MARKDUPLICATES_PICARD:BAM_STATS_SAMTOOLS:SAMTOOLS_STATS</title><rect x="1247" y="22" width="183" height="42" rx="7"/><text x="1338" y="40" text-anchor="middle">SAMTOOLS_STATS</text><text class="dag-scope" x="1338" y="54" text-anchor="middle">…_PICARD:BAM_STATS_SAMTOOLS</text></g>
+      <g class="dag-node eq" data-n="11" tabindex="0"><title>NFCORE_RNAVAR:RNAVAR:FASTQ_ALIGN_STAR:BAM_SORT_STATS_SAMTOOLS_GENOME:SAMTOOLS_SORT</title><rect x="267" y="96" width="183" height="42" rx="7"/><text x="358" y="114" text-anchor="middle">SAMTOOLS_SORT</text><text class="dag-scope" x="358" y="128" text-anchor="middle">…SORT_STATS_SAMTOOLS_GENOME</text></g>
+      <g class="dag-node eq" data-n="12" tabindex="0"><title>NFCORE_RNAVAR:RNAVAR:GATK4_BEDTOINTERVALLIST</title><rect x="757" y="244" width="183" height="42" rx="7"/><text x="848" y="262" text-anchor="middle">GATK4_BEDTOINTERVALLIST</text><text class="dag-scope" x="848" y="276" text-anchor="middle">RNAVAR</text></g>
+      <g class="dag-node add" data-n="13" tabindex="0"><title>NFCORE_RNAVAR:RNAVAR:TABIX_HAPLOTYPECALLER</title><rect x="2227" y="330" width="183" height="42" rx="7"/><text x="2318" y="348" text-anchor="middle">TABIX_HAPLOTYPECALLER</text><text class="dag-scope" x="2318" y="362" text-anchor="middle">RNAVAR</text></g>
+      <text class="dag-elbl add" data-n="13" x="2318" y="324" text-anchor="middle">B only</text>
+      <g class="dag-node eq" data-n="14" tabindex="0"><title>NFCORE_RNAVAR:RNAVAR:GATK4_VARIANTFILTRATION</title><rect x="2472" y="22" width="183" height="42" rx="7"/><text x="2563" y="40" text-anchor="middle">GATK4_VARIANTFILTRATION</text><text class="dag-scope" x="2563" y="54" text-anchor="middle">RNAVAR</text></g>
+      <g class="dag-node eq" data-n="15" tabindex="0"><title>NFCORE_RNAVAR:RNAVAR:RECALIBRATE:GATK4_APPLYBQSR</title><rect x="1247" y="96" width="183" height="42" rx="7"/><text x="1338" y="114" text-anchor="middle">GATK4_APPLYBQSR</text><text class="dag-scope" x="1338" y="128" text-anchor="middle">RNAVAR:RECALIBRATE</text></g>
+      <g class="dag-node eq" data-n="16" tabindex="0"><title>NFCORE_RNAVAR:RNAVAR:RECALIBRATE:SAMTOOLS_INDEX</title><rect x="1492" y="22" width="183" height="42" rx="7"/><text x="1583" y="40" text-anchor="middle">SAMTOOLS_INDEX</text><text class="dag-scope" x="1583" y="54" text-anchor="middle">RNAVAR:RECALIBRATE</text></g>
+      <g class="dag-node eq" data-n="17" tabindex="0"><title>NFCORE_RNAVAR:RNAVAR:GATK4_MERGEVCFS</title><rect x="1982" y="96" width="183" height="42" rx="7"/><text x="2073" y="114" text-anchor="middle">GATK4_MERGEVCFS</text><text class="dag-scope" x="2073" y="128" text-anchor="middle">RNAVAR</text></g>
+      <g class="dag-node rem" data-n="18" tabindex="0"><title>NFCORE_RNAVAR:RNAVAR:RECALIBRATE:SAMTOOLS_STATS</title><rect x="1737" y="96" width="183" height="42" rx="7"/><text x="1828" y="114" text-anchor="middle">SAMTOOLS_STATS</text><text class="dag-scope" x="1828" y="128" text-anchor="middle">RNAVAR:RECALIBRATE</text></g>
+      <text class="dag-elbl rem" data-n="18" x="1828" y="90" text-anchor="middle">A only</text>
+      <g class="dag-node rem" data-n="19" tabindex="0"><title>NFCORE_RNAVAR:PREPARE_GENOME:REMOVE_UNKNOWN_REGIONS</title><rect x="512" y="96" width="183" height="42" rx="7"/><text x="603" y="114" text-anchor="middle">REMOVE_UNKNOWN_REGIONS</text><text class="dag-scope" x="603" y="128" text-anchor="middle">PREPARE_GENOME</text></g>
+      <text class="dag-elbl rem" data-n="19" x="603" y="90" text-anchor="middle">A only</text>
+      <g class="dag-node rem" data-n="20" tabindex="0"><title>NFCORE_RNAVAR:RNAVAR:TABIX</title><rect x="2227" y="22" width="183" height="42" rx="7"/><text x="2318" y="40" text-anchor="middle">TABIX</text><text class="dag-scope" x="2318" y="54" text-anchor="middle">RNAVAR</text></g>
+      <text class="dag-elbl rem" data-n="20" x="2318" y="16" text-anchor="middle">A only</text>
+      <g class="dag-node eq fold" data-n="21" tabindex="0"><title>9 unchanged processes (click to show them):
+NFCORE_RNAVAR:RNAVAR:GATK4_INTERVALLISTTOOLS
+NFCORE_RNAVAR:RNAVAR:BAM_MARKDUPLICATES_PICARD:PICARD_MARKDUPLICATES
+NFCORE_RNAVAR:RNAVAR:BAM_MARKDUPLICATES_PICARD:SAMTOOLS_INDEX
+NFCORE_RNAVAR:RNAVAR:BAM_MARKDUPLICATES_PICARD:BAM_STATS_SAMTOOLS:SAMTOOLS_FLAGSTAT
+NFCORE_RNAVAR:RNAVAR:BAM_MARKDUPLICATES_PICARD:BAM_STATS_SAMTOOLS:SAMTOOLS_IDXSTATS
+NFCORE_RNAVAR:RNAVAR:SPLITNCIGAR:GATK4_SPLITNCIGARREADS
+NFCORE_RNAVAR:RNAVAR:SPLITNCIGAR:SAMTOOLS_MERGE
+NFCORE_RNAVAR:RNAVAR:SPLITNCIGAR:SAMTOOLS_INDEX
+NFCORE_RNAVAR:RNAVAR:GATK4_BASERECALIBRATOR</title><rect x="1002" y="22" width="183" height="42" rx="7"/><text x="1093" y="40" text-anchor="middle">9 unchanged</text><text class="dag-scope" x="1093" y="54" text-anchor="middle">processes</text></g>
+      <g class="dag-node eq fold" data-n="22" tabindex="0"><title>5 unchanged processes (click to show them):
+NFCORE_RNAVAR:PREPARE_GENOME:UNTAR
+NFCORE_RNAVAR:RNAVAR:CAT_FASTQ
+NFCORE_RNAVAR:RNAVAR:FASTQC
+NFCORE_RNAVAR:PREPARE_GENOME:GFFREAD
+NFCORE_RNAVAR:RNAVAR:FASTQ_ALIGN_STAR:STAR_ALIGN</title><rect x="22" y="96" width="183" height="42" rx="7"/><text x="113" y="114" text-anchor="middle">5 unchanged</text><text class="dag-scope" x="113" y="128" text-anchor="middle">processes</text></g>
+      <g class="dag-node eq" data-n="23" tabindex="0"><title>NFCORE_RNAVAR:RNAVAR:FASTQ_ALIGN_STAR:BAM_SORT_STATS_SAMTOOLS_GENOME:SAMTOOLS_INDEX</title><rect x="512" y="22" width="183" height="42" rx="7"/><text x="603" y="40" text-anchor="middle">SAMTOOLS_INDEX</text><text class="dag-scope" x="603" y="54" text-anchor="middle">…SORT_STATS_SAMTOOLS_GENOME</text></g>
+      <g class="dag-node eq" data-n="24" tabindex="0"><title>NFCORE_RNAVAR:RNAVAR:GATK4_HAPLOTYPECALLER</title><rect x="1737" y="22" width="183" height="42" rx="7"/><text x="1828" y="40" text-anchor="middle">GATK4_HAPLOTYPECALLER</text><text class="dag-scope" x="1828" y="54" text-anchor="middle">RNAVAR</text></g>
+    </svg>
+    </div>
     <div class="dag-legend">
       <span class="lg"><span class="ln eq"></span>Both runs</span>
       <span class="lg"><span class="ln rem"></span><span class="rt a" title="Run A · rnavar-1-2-3">A</span> only (dashed)</span>
       <span class="lg"><span class="ln add"></span><span class="rt b" title="Run B · rnavar-1-3-0">B</span> only</span>
+      <span class="lg" data-view="focus" hidden><span class="bx fold"></span>Unchanged processes, folded (click to show them)</span>
     </div>
   </div>
     </div>
     <div class="tab-panel" data-tab="a">
   <div class="dag-graph">
-    <svg class="dag-svg" viewBox="0 0 3132 268" width="3132" height="268" role="img" aria-label="Process wiring diagram">
+    <div class="dag-tools" hidden>
+      <div class="seg" role="group" aria-label="Zoom"><button type="button" class="dag-z" data-z="out" title="Zoom out" aria-label="Zoom out">&minus;</button><span class="dag-pct" aria-live="polite">100%</span><button type="button" class="dag-z" data-z="in" title="Zoom in" aria-label="Zoom in">+</button><button type="button" class="dag-z" data-z="fit" title="Fit the width">Fit</button><button type="button" class="dag-z" data-z="one" title="Actual size">1:1</button></div>
+      <span class="dag-hint">Ctrl/&#8984; + scroll to zoom &middot; drag to pan &middot; click a process to trace it</span>
+    </div>
+    <div class="dag-view">
+    <svg class="dag-svg" data-view="full" viewBox="0 0 3657 308" width="3657" height="308" role="img" aria-label="Process wiring diagram">
       <defs>
-        <marker id="dag-arr-eq" markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto" markerUnits="userSpaceOnUse"><path class="dag-ah eq" d="M0,0 L7,3 L0,6 Z"/></marker>
-        <marker id="dag-arr-add" markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto" markerUnits="userSpaceOnUse"><path class="dag-ah add" d="M0,0 L7,3 L0,6 Z"/></marker>
-        <marker id="dag-arr-rem" markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto" markerUnits="userSpaceOnUse"><path class="dag-ah rem" d="M0,0 L7,3 L0,6 Z"/></marker>
+        <marker id="dag3-eq" markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto" markerUnits="userSpaceOnUse"><path class="dag-ah eq" d="M0,0 L7,3 L0,6 Z"/></marker>
+        <marker id="dag3-add" markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto" markerUnits="userSpaceOnUse"><path class="dag-ah add" d="M0,0 L7,3 L0,6 Z"/></marker>
+        <marker id="dag3-rem" markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto" markerUnits="userSpaceOnUse"><path class="dag-ah rem" d="M0,0 L7,3 L0,6 Z"/></marker>
       </defs>
-      <path class="dag-edge eq" d="M2480,38 L2540,38" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M380,38 L440,38" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M380,47 C406,47 406,102 432,102 L440,102" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M2900,38 L2960,38" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M2060,38 L2330,38" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M2270,38 L2330,38" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M2690,102 L2698,102 C2724,102 2724,47 2750,47" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M1220,38 L2540,38" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M1220,102 L2484,102 C2512,102 2512,47 2540,47" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M1220,166 L2484,166 C2512,166 2512,47 2540,47" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M800,38 L2540,38" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M380,102 L2484,102 C2512,102 2512,47 2540,47" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M380,166 L2484,166 C2512,166 2512,47 2540,47" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M1850,38 L2540,38" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M170,38 L230,38" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M800,38 L1070,38" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M1010,38 L1070,38" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M800,47 C828,47 828,102 856,102 L1070,102" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M1010,47 C1036,47 1036,102 1062,102 L1070,102" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M800,47 C828,47 828,166 856,166 L1070,166" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M1010,47 C1036,47 1036,166 1062,166 L1070,166" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M170,102 L594,102 C622,102 622,47 650,47" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M590,166 L598,166 C624,166 624,47 650,47" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M800,38 L860,38" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M170,166 L178,166 C204,166 204,111 230,111" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M800,102 L860,102" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M590,166 L804,166 C832,166 832,111 860,111" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M800,111 C826,111 826,166 852,166 L860,166" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M590,166 L860,166" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M800,111 C826,111 826,230 852,230 L860,230" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M590,175 C618,175 618,230 646,230 L860,230" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M590,166 L598,166 C624,166 624,111 650,111" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M380,166 L440,166" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M170,47 C196,47 196,166 222,166 L230,166" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M170,230 L178,230 C204,230 204,175 230,175" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M170,166 L230,166" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M170,102 L1644,102 C1672,102 1672,47 1700,47" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M590,102 L1644,102 C1672,102 1672,47 1700,47" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M1640,38 L1700,38" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M1430,38 L1700,38" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M170,102 L2330,102" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M800,166 L2274,166 C2302,166 2302,111 2330,111" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M2060,47 C2088,47 2088,102 2116,102 L2330,102" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M2270,47 C2296,47 2296,102 2322,102 L2330,102" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M590,111 C616,111 616,166 642,166 L650,166" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M2480,102 L2540,102" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M170,102 L2904,102 C2932,102 2932,47 2960,47" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M2690,102 L2904,102 C2932,102 2932,47 2960,47" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M170,102 L1854,102 C1882,102 1882,47 1910,47" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M1850,38 L1910,38" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M590,102 L1854,102 C1882,102 1882,47 1910,47" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M1640,38 L1910,38" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M1430,38 L1910,38" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M2060,38 L2120,38" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M170,111 C198,111 198,230 226,230 L1070,230" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M800,47 C828,47 828,230 856,230 L1070,230" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M1010,47 C1036,47 1036,230 1062,230 L1070,230" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M800,175 C828,175 828,230 856,230 L1070,230" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M1430,38 L1490,38" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M170,102 L1224,102 C1252,102 1252,47 1280,47" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M1220,230 L1228,230 C1254,230 1254,47 1280,47" marker-end="url(#dag-arr-eq)"/>
-      <g class="dag-node eq"><title>NFCORE_RNAVAR:RNAVAR:RECALIBRATE:SAMTOOLS_STATS</title><rect x="2332" y="22" width="148" height="32" rx="7"/><text x="2406" y="42" text-anchor="middle">NFCORE_RNAVAR:RNAVA…</text></g>
-      <g class="dag-node eq"><title>MULTIQC</title><rect x="2542" y="22" width="148" height="32" rx="7"/><text x="2616" y="42" text-anchor="middle">MULTIQC</text></g>
-      <g class="dag-node eq"><title>NFCORE_RNAVAR:PREPARE_GENOME:GTF2BED</title><rect x="232" y="22" width="148" height="32" rx="7"/><text x="306" y="42" text-anchor="middle">NFCORE_RNAVAR:PREPA…</text></g>
-      <g class="dag-node eq"><title>NFCORE_RNAVAR:PREPARE_GENOME:REMOVE_UNKNOWN_REGIONS</title><rect x="442" y="22" width="148" height="32" rx="7"/><text x="516" y="42" text-anchor="middle">NFCORE_RNAVAR:PREPA…</text></g>
-      <g class="dag-node eq"><title>NFCORE_RNAVAR:RNAVAR:GATK4_BEDTOINTERVALLIST</title><rect x="442" y="86" width="148" height="32" rx="7"/><text x="516" y="106" text-anchor="middle">NFCORE_RNAVAR:RNAVA…</text></g>
-      <g class="dag-node eq"><title>NFCORE_RNAVAR:RNAVAR:TABIX</title><rect x="2752" y="22" width="148" height="32" rx="7"/><text x="2826" y="42" text-anchor="middle">NFCORE_RNAVAR:RNAVA…</text></g>
-      <g class="dag-node eq"><title>NFCORE_RNAVAR:RNAVAR:GATK4_VARIANTFILTRATION</title><rect x="2962" y="22" width="148" height="32" rx="7"/><text x="3036" y="42" text-anchor="middle">NFCORE_RNAVAR:RNAVA…</text></g>
-      <g class="dag-node eq"><title>NFCORE_RNAVAR:RNAVAR:RECALIBRATE:GATK4_APPLYBQSR</title><rect x="1912" y="22" width="148" height="32" rx="7"/><text x="1986" y="42" text-anchor="middle">NFCORE_RNAVAR:RNAVA…</text></g>
-      <g class="dag-node eq"><title>NFCORE_RNAVAR:RNAVAR:RECALIBRATE:SAMTOOLS_INDEX</title><rect x="2122" y="22" width="148" height="32" rx="7"/><text x="2196" y="42" text-anchor="middle">NFCORE_RNAVAR:RNAVA…</text></g>
-      <g class="dag-node eq"><title>NFCORE_RNAVAR:RNAVAR:GATK4_MERGEVCFS</title><rect x="2542" y="86" width="148" height="32" rx="7"/><text x="2616" y="106" text-anchor="middle">NFCORE_RNAVAR:RNAVA…</text></g>
-      <g class="dag-node eq"><title>NFCORE_RNAVAR:RNAVAR:BAM_MARKDUPLICATES_PICARD:BAM_STATS_SAMTOOLS:SAMTOOLS_FLAGSTAT</title><rect x="1072" y="22" width="148" height="32" rx="7"/><text x="1146" y="42" text-anchor="middle">NFCORE_RNAVAR:RNAVA…</text></g>
-      <g class="dag-node eq"><title>NFCORE_RNAVAR:RNAVAR:BAM_MARKDUPLICATES_PICARD:BAM_STATS_SAMTOOLS:SAMTOOLS_IDXSTATS</title><rect x="1072" y="86" width="148" height="32" rx="7"/><text x="1146" y="106" text-anchor="middle">NFCORE_RNAVAR:RNAVA…</text></g>
-      <g class="dag-node eq"><title>NFCORE_RNAVAR:RNAVAR:BAM_MARKDUPLICATES_PICARD:BAM_STATS_SAMTOOLS:SAMTOOLS_STATS</title><rect x="1072" y="150" width="148" height="32" rx="7"/><text x="1146" y="170" text-anchor="middle">NFCORE_RNAVAR:RNAVA…</text></g>
-      <g class="dag-node eq"><title>NFCORE_RNAVAR:RNAVAR:BAM_MARKDUPLICATES_PICARD:PICARD_MARKDUPLICATES</title><rect x="652" y="22" width="148" height="32" rx="7"/><text x="726" y="42" text-anchor="middle">NFCORE_RNAVAR:RNAVA…</text></g>
-      <g class="dag-node eq"><title>NFCORE_RNAVAR:RNAVAR:FASTQC</title><rect x="232" y="86" width="148" height="32" rx="7"/><text x="306" y="106" text-anchor="middle">NFCORE_RNAVAR:RNAVA…</text></g>
-      <g class="dag-node eq"><title>NFCORE_RNAVAR:RNAVAR:FASTQ_ALIGN_STAR:STAR_ALIGN</title><rect x="232" y="150" width="148" height="32" rx="7"/><text x="306" y="170" text-anchor="middle">NFCORE_RNAVAR:RNAVA…</text></g>
-      <g class="dag-node eq"><title>NFCORE_RNAVAR:RNAVAR:GATK4_BASERECALIBRATOR</title><rect x="1702" y="22" width="148" height="32" rx="7"/><text x="1776" y="42" text-anchor="middle">NFCORE_RNAVAR:RNAVA…</text></g>
-      <g class="dag-node eq"><title>NFCORE_RNAVAR:PREPARE_GENOME:GFFREAD</title><rect x="22" y="22" width="148" height="32" rx="7"/><text x="96" y="42" text-anchor="middle">NFCORE_RNAVAR:PREPA…</text></g>
-      <g class="dag-node eq"><title>NFCORE_RNAVAR:RNAVAR:BAM_MARKDUPLICATES_PICARD:SAMTOOLS_INDEX</title><rect x="862" y="22" width="148" height="32" rx="7"/><text x="936" y="42" text-anchor="middle">NFCORE_RNAVAR:RNAVA…</text></g>
-      <g class="dag-node eq"><title>NFCORE_RNAVAR:PREPARE_GENOME:SAMTOOLS_FAIDX</title><rect x="22" y="86" width="148" height="32" rx="7"/><text x="96" y="106" text-anchor="middle">NFCORE_RNAVAR:PREPA…</text></g>
-      <g class="dag-node eq"><title>NFCORE_RNAVAR:RNAVAR:FASTQ_ALIGN_STAR:BAM_SORT_STATS_SAMTOOLS_GENOME:SAMTOOLS_SORT</title><rect x="442" y="150" width="148" height="32" rx="7"/><text x="516" y="170" text-anchor="middle">NFCORE_RNAVAR:RNAVA…</text></g>
-      <g class="dag-node eq"><title>NFCORE_RNAVAR:RNAVAR:CAT_FASTQ</title><rect x="22" y="150" width="148" height="32" rx="7"/><text x="96" y="170" text-anchor="middle">NFCORE_RNAVAR:RNAVA…</text></g>
-      <g class="dag-node eq"><title>NFCORE_RNAVAR:RNAVAR:FASTQ_ALIGN_STAR:BAM_SORT_STATS_SAMTOOLS_GENOME:SAMTOOLS_INDEX</title><rect x="652" y="86" width="148" height="32" rx="7"/><text x="726" y="106" text-anchor="middle">NFCORE_RNAVAR:RNAVA…</text></g>
-      <g class="dag-node eq"><title>NFCORE_RNAVAR:RNAVAR:FASTQ_ALIGN_STAR:BAM_SORT_STATS_SAMTOOLS_GENOME:BAM_STATS_SAMTOOLS:SAMTOOLS_FLAGSTAT</title><rect x="862" y="86" width="148" height="32" rx="7"/><text x="936" y="106" text-anchor="middle">NFCORE_RNAVAR:RNAVA…</text></g>
-      <g class="dag-node eq"><title>NFCORE_RNAVAR:RNAVAR:FASTQ_ALIGN_STAR:BAM_SORT_STATS_SAMTOOLS_GENOME:BAM_STATS_SAMTOOLS:SAMTOOLS_IDXSTATS</title><rect x="862" y="150" width="148" height="32" rx="7"/><text x="936" y="170" text-anchor="middle">NFCORE_RNAVAR:RNAVA…</text></g>
-      <g class="dag-node eq"><title>NFCORE_RNAVAR:RNAVAR:FASTQ_ALIGN_STAR:BAM_SORT_STATS_SAMTOOLS_GENOME:BAM_STATS_SAMTOOLS:SAMTOOLS_STATS</title><rect x="862" y="214" width="148" height="32" rx="7"/><text x="936" y="234" text-anchor="middle">NFCORE_RNAVAR:RNAVA…</text></g>
-      <g class="dag-node eq"><title>NFCORE_RNAVAR:PREPARE_GENOME:UNTAR</title><rect x="22" y="214" width="148" height="32" rx="7"/><text x="96" y="234" text-anchor="middle">NFCORE_RNAVAR:PREPA…</text></g>
-      <g class="dag-node eq"><title>NFCORE_RNAVAR:RNAVAR:SPLITNCIGAR:SAMTOOLS_INDEX</title><rect x="1492" y="22" width="148" height="32" rx="7"/><text x="1566" y="42" text-anchor="middle">NFCORE_RNAVAR:RNAVA…</text></g>
-      <g class="dag-node eq"><title>NFCORE_RNAVAR:RNAVAR:SPLITNCIGAR:SAMTOOLS_MERGE</title><rect x="1282" y="22" width="148" height="32" rx="7"/><text x="1356" y="42" text-anchor="middle">NFCORE_RNAVAR:RNAVA…</text></g>
-      <g class="dag-node eq"><title>NFCORE_RNAVAR:RNAVAR:GATK4_HAPLOTYPECALLER</title><rect x="2332" y="86" width="148" height="32" rx="7"/><text x="2406" y="106" text-anchor="middle">NFCORE_RNAVAR:RNAVA…</text></g>
-      <g class="dag-node eq"><title>NFCORE_RNAVAR:RNAVAR:GATK4_INTERVALLISTTOOLS</title><rect x="652" y="150" width="148" height="32" rx="7"/><text x="726" y="170" text-anchor="middle">NFCORE_RNAVAR:RNAVA…</text></g>
-      <g class="dag-node eq"><title>NFCORE_RNAVAR:RNAVAR:SPLITNCIGAR:GATK4_SPLITNCIGARREADS</title><rect x="1072" y="214" width="148" height="32" rx="7"/><text x="1146" y="234" text-anchor="middle">NFCORE_RNAVAR:RNAVA…</text></g>
+      <path class="dag-edge eq" data-f="0" data-t="1" d="M2900,43 L2960,43" marker-end="url(#dag3-eq)"/>
+      <path class="dag-edge eq" data-f="2" data-t="3" d="M450,43 L510,43" marker-end="url(#dag3-eq)"/>
+      <path class="dag-edge eq" data-f="2" data-t="4" d="M450,52 C476,52 476,117 502,117 L510,117" marker-end="url(#dag3-eq)"/>
+      <path class="dag-edge eq" data-f="5" data-t="6" d="M3390,43 L3450,43" marker-end="url(#dag3-eq)"/>
+      <path class="dag-edge eq" data-f="7" data-t="0" d="M2410,43 L2715,43" marker-end="url(#dag3-eq)"/>
+      <path class="dag-edge eq" data-f="8" data-t="0" d="M2655,43 L2715,43" marker-end="url(#dag3-eq)"/>
+      <path class="dag-edge eq" data-f="9" data-t="5" d="M3145,117 L3153,117 C3179,117 3179,52 3205,52" marker-end="url(#dag3-eq)"/>
+      <path class="dag-edge eq" data-f="10" data-t="1" d="M1430,43 L2960,43" marker-end="url(#dag3-eq)"/>
+      <path class="dag-edge eq" data-f="11" data-t="1" d="M1430,117 L2904,117 C2932,117 2932,52 2960,52" marker-end="url(#dag3-eq)"/>
+      <path class="dag-edge eq" data-f="12" data-t="1" d="M1430,191 L2904,191 C2932,191 2932,52 2960,52" marker-end="url(#dag3-eq)"/>
+      <path class="dag-edge eq" data-f="13" data-t="1" d="M940,43 L2960,43" marker-end="url(#dag3-eq)"/>
+      <path class="dag-edge eq" data-f="14" data-t="1" d="M450,117 L2904,117 C2932,117 2932,52 2960,52" marker-end="url(#dag3-eq)"/>
+      <path class="dag-edge eq" data-f="15" data-t="1" d="M450,191 L2904,191 C2932,191 2932,52 2960,52" marker-end="url(#dag3-eq)"/>
+      <path class="dag-edge eq" data-f="16" data-t="1" d="M2165,43 L2960,43" marker-end="url(#dag3-eq)"/>
+      <path class="dag-edge eq" data-f="17" data-t="2" d="M205,43 L265,43" marker-end="url(#dag3-eq)"/>
+      <path class="dag-edge eq" data-f="13" data-t="10" d="M940,43 L1245,43" marker-end="url(#dag3-eq)"/>
+      <path class="dag-edge eq" data-f="18" data-t="10" d="M1185,43 L1245,43" marker-end="url(#dag3-eq)"/>
+      <path class="dag-edge eq" data-f="13" data-t="11" d="M940,52 C968,52 968,117 996,117 L1245,117" marker-end="url(#dag3-eq)"/>
+      <path class="dag-edge eq" data-f="18" data-t="11" d="M1185,52 C1211,52 1211,117 1237,117 L1245,117" marker-end="url(#dag3-eq)"/>
+      <path class="dag-edge eq" data-f="13" data-t="12" d="M940,52 C968,52 968,191 996,191 L1245,191" marker-end="url(#dag3-eq)"/>
+      <path class="dag-edge eq" data-f="18" data-t="12" d="M1185,52 C1211,52 1211,191 1237,191 L1245,191" marker-end="url(#dag3-eq)"/>
+      <path class="dag-edge eq" data-f="19" data-t="13" d="M205,117 L699,117 C727,117 727,52 755,52" marker-end="url(#dag3-eq)"/>
+      <path class="dag-edge eq" data-f="20" data-t="13" d="M695,191 L703,191 C729,191 729,52 755,52" marker-end="url(#dag3-eq)"/>
+      <path class="dag-edge eq" data-f="13" data-t="18" d="M940,43 L1000,43" marker-end="url(#dag3-eq)"/>
+      <path class="dag-edge eq" data-f="21" data-t="14" d="M205,191 L213,191 C239,191 239,126 265,126" marker-end="url(#dag3-eq)"/>
+      <path class="dag-edge eq" data-f="22" data-t="23" d="M940,117 L1000,117" marker-end="url(#dag3-eq)"/>
+      <path class="dag-edge eq" data-f="20" data-t="23" d="M695,191 L944,191 C972,191 972,126 1000,126" marker-end="url(#dag3-eq)"/>
+      <path class="dag-edge eq" data-f="22" data-t="24" d="M940,126 C966,126 966,191 992,191 L1000,191" marker-end="url(#dag3-eq)"/>
+      <path class="dag-edge eq" data-f="20" data-t="24" d="M695,191 L1000,191" marker-end="url(#dag3-eq)"/>
+      <path class="dag-edge eq" data-f="22" data-t="25" d="M940,126 C966,126 966,265 992,265 L1000,265" marker-end="url(#dag3-eq)"/>
+      <path class="dag-edge eq" data-f="20" data-t="25" d="M695,200 C723,200 723,265 751,265 L1000,265" marker-end="url(#dag3-eq)"/>
+      <path class="dag-edge eq" data-f="20" data-t="22" d="M695,191 L703,191 C729,191 729,126 755,126" marker-end="url(#dag3-eq)"/>
+      <path class="dag-edge eq" data-f="15" data-t="20" d="M450,191 L510,191" marker-end="url(#dag3-eq)"/>
+      <path class="dag-edge eq" data-f="17" data-t="15" d="M205,52 C231,52 231,191 257,191 L265,191" marker-end="url(#dag3-eq)"/>
+      <path class="dag-edge eq" data-f="26" data-t="15" d="M205,265 L213,265 C239,265 239,200 265,200" marker-end="url(#dag3-eq)"/>
+      <path class="dag-edge eq" data-f="21" data-t="15" d="M205,191 L265,191" marker-end="url(#dag3-eq)"/>
+      <path class="dag-edge eq" data-f="19" data-t="16" d="M205,117 L1924,117 C1952,117 1952,52 1980,52" marker-end="url(#dag3-eq)"/>
+      <path class="dag-edge eq" data-f="4" data-t="16" d="M695,117 L1924,117 C1952,117 1952,52 1980,52" marker-end="url(#dag3-eq)"/>
+      <path class="dag-edge eq" data-f="27" data-t="16" d="M1920,43 L1980,43" marker-end="url(#dag3-eq)"/>
+      <path class="dag-edge eq" data-f="28" data-t="16" d="M1675,43 L1980,43" marker-end="url(#dag3-eq)"/>
+      <path class="dag-edge eq" data-f="19" data-t="29" d="M205,117 L2715,117" marker-end="url(#dag3-eq)"/>
+      <path class="dag-edge eq" data-f="30" data-t="29" d="M940,191 L2659,191 C2687,191 2687,126 2715,126" marker-end="url(#dag3-eq)"/>
+      <path class="dag-edge eq" data-f="7" data-t="29" d="M2410,52 C2438,52 2438,117 2466,117 L2715,117" marker-end="url(#dag3-eq)"/>
+      <path class="dag-edge eq" data-f="8" data-t="29" d="M2655,52 C2681,52 2681,117 2707,117 L2715,117" marker-end="url(#dag3-eq)"/>
+      <path class="dag-edge eq" data-f="4" data-t="30" d="M695,126 C721,126 721,191 747,191 L755,191" marker-end="url(#dag3-eq)"/>
+      <path class="dag-edge eq" data-f="29" data-t="9" d="M2900,117 L2960,117" marker-end="url(#dag3-eq)"/>
+      <path class="dag-edge eq" data-f="19" data-t="6" d="M205,117 L3394,117 C3422,117 3422,52 3450,52" marker-end="url(#dag3-eq)"/>
+      <path class="dag-edge eq" data-f="9" data-t="6" d="M3145,117 L3394,117 C3422,117 3422,52 3450,52" marker-end="url(#dag3-eq)"/>
+      <path class="dag-edge eq" data-f="19" data-t="7" d="M205,117 L2169,117 C2197,117 2197,52 2225,52" marker-end="url(#dag3-eq)"/>
+      <path class="dag-edge eq" data-f="16" data-t="7" d="M2165,43 L2225,43" marker-end="url(#dag3-eq)"/>
+      <path class="dag-edge eq" data-f="4" data-t="7" d="M695,117 L2169,117 C2197,117 2197,52 2225,52" marker-end="url(#dag3-eq)"/>
+      <path class="dag-edge eq" data-f="27" data-t="7" d="M1920,43 L2225,43" marker-end="url(#dag3-eq)"/>
+      <path class="dag-edge eq" data-f="28" data-t="7" d="M1675,43 L2225,43" marker-end="url(#dag3-eq)"/>
+      <path class="dag-edge eq" data-f="7" data-t="8" d="M2410,43 L2470,43" marker-end="url(#dag3-eq)"/>
+      <path class="dag-edge eq" data-f="19" data-t="31" d="M205,126 C233,126 233,265 261,265 L1245,265" marker-end="url(#dag3-eq)"/>
+      <path class="dag-edge eq" data-f="13" data-t="31" d="M940,52 C968,52 968,265 996,265 L1245,265" marker-end="url(#dag3-eq)"/>
+      <path class="dag-edge eq" data-f="18" data-t="31" d="M1185,52 C1211,52 1211,265 1237,265 L1245,265" marker-end="url(#dag3-eq)"/>
+      <path class="dag-edge eq" data-f="30" data-t="31" d="M940,200 C968,200 968,265 996,265 L1245,265" marker-end="url(#dag3-eq)"/>
+      <path class="dag-edge eq" data-f="28" data-t="27" d="M1675,43 L1735,43" marker-end="url(#dag3-eq)"/>
+      <path class="dag-edge eq" data-f="19" data-t="28" d="M205,117 L1434,117 C1462,117 1462,52 1490,52" marker-end="url(#dag3-eq)"/>
+      <path class="dag-edge eq" data-f="31" data-t="28" d="M1430,265 L1438,265 C1464,265 1464,52 1490,52" marker-end="url(#dag3-eq)"/>
+      <g class="dag-node eq" data-n="0" tabindex="0"><title>NFCORE_RNAVAR:RNAVAR:RECALIBRATE:SAMTOOLS_STATS</title><rect x="2717" y="22" width="183" height="42" rx="7"/><text x="2808" y="40" text-anchor="middle">SAMTOOLS_STATS</text><text class="dag-scope" x="2808" y="54" text-anchor="middle">RNAVAR:RECALIBRATE</text></g>
+      <g class="dag-node eq" data-n="1" tabindex="0"><title>MULTIQC</title><rect x="2962" y="22" width="183" height="42" rx="7"/><text x="3053" y="47" text-anchor="middle">MULTIQC</text></g>
+      <g class="dag-node eq" data-n="2" tabindex="0"><title>NFCORE_RNAVAR:PREPARE_GENOME:GTF2BED</title><rect x="267" y="22" width="183" height="42" rx="7"/><text x="358" y="40" text-anchor="middle">GTF2BED</text><text class="dag-scope" x="358" y="54" text-anchor="middle">PREPARE_GENOME</text></g>
+      <g class="dag-node eq" data-n="3" tabindex="0"><title>NFCORE_RNAVAR:PREPARE_GENOME:REMOVE_UNKNOWN_REGIONS</title><rect x="512" y="22" width="183" height="42" rx="7"/><text x="603" y="40" text-anchor="middle">REMOVE_UNKNOWN_REGIONS</text><text class="dag-scope" x="603" y="54" text-anchor="middle">PREPARE_GENOME</text></g>
+      <g class="dag-node eq" data-n="4" tabindex="0"><title>NFCORE_RNAVAR:RNAVAR:GATK4_BEDTOINTERVALLIST</title><rect x="512" y="96" width="183" height="42" rx="7"/><text x="603" y="114" text-anchor="middle">GATK4_BEDTOINTERVALLIST</text><text class="dag-scope" x="603" y="128" text-anchor="middle">RNAVAR</text></g>
+      <g class="dag-node eq" data-n="5" tabindex="0"><title>NFCORE_RNAVAR:RNAVAR:TABIX</title><rect x="3207" y="22" width="183" height="42" rx="7"/><text x="3298" y="40" text-anchor="middle">TABIX</text><text class="dag-scope" x="3298" y="54" text-anchor="middle">RNAVAR</text></g>
+      <g class="dag-node eq" data-n="6" tabindex="0"><title>NFCORE_RNAVAR:RNAVAR:GATK4_VARIANTFILTRATION</title><rect x="3452" y="22" width="183" height="42" rx="7"/><text x="3543" y="40" text-anchor="middle">GATK4_VARIANTFILTRATION</text><text class="dag-scope" x="3543" y="54" text-anchor="middle">RNAVAR</text></g>
+      <g class="dag-node eq" data-n="7" tabindex="0"><title>NFCORE_RNAVAR:RNAVAR:RECALIBRATE:GATK4_APPLYBQSR</title><rect x="2227" y="22" width="183" height="42" rx="7"/><text x="2318" y="40" text-anchor="middle">GATK4_APPLYBQSR</text><text class="dag-scope" x="2318" y="54" text-anchor="middle">RNAVAR:RECALIBRATE</text></g>
+      <g class="dag-node eq" data-n="8" tabindex="0"><title>NFCORE_RNAVAR:RNAVAR:RECALIBRATE:SAMTOOLS_INDEX</title><rect x="2472" y="22" width="183" height="42" rx="7"/><text x="2563" y="40" text-anchor="middle">SAMTOOLS_INDEX</text><text class="dag-scope" x="2563" y="54" text-anchor="middle">RNAVAR:RECALIBRATE</text></g>
+      <g class="dag-node eq" data-n="9" tabindex="0"><title>NFCORE_RNAVAR:RNAVAR:GATK4_MERGEVCFS</title><rect x="2962" y="96" width="183" height="42" rx="7"/><text x="3053" y="114" text-anchor="middle">GATK4_MERGEVCFS</text><text class="dag-scope" x="3053" y="128" text-anchor="middle">RNAVAR</text></g>
+      <g class="dag-node eq" data-n="10" tabindex="0"><title>NFCORE_RNAVAR:RNAVAR:BAM_MARKDUPLICATES_PICARD:BAM_STATS_SAMTOOLS:SAMTOOLS_FLAGSTAT</title><rect x="1247" y="22" width="183" height="42" rx="7"/><text x="1338" y="40" text-anchor="middle">SAMTOOLS_FLAGSTAT</text><text class="dag-scope" x="1338" y="54" text-anchor="middle">…_PICARD:BAM_STATS_SAMTOOLS</text></g>
+      <g class="dag-node eq" data-n="11" tabindex="0"><title>NFCORE_RNAVAR:RNAVAR:BAM_MARKDUPLICATES_PICARD:BAM_STATS_SAMTOOLS:SAMTOOLS_IDXSTATS</title><rect x="1247" y="96" width="183" height="42" rx="7"/><text x="1338" y="114" text-anchor="middle">SAMTOOLS_IDXSTATS</text><text class="dag-scope" x="1338" y="128" text-anchor="middle">…_PICARD:BAM_STATS_SAMTOOLS</text></g>
+      <g class="dag-node eq" data-n="12" tabindex="0"><title>NFCORE_RNAVAR:RNAVAR:BAM_MARKDUPLICATES_PICARD:BAM_STATS_SAMTOOLS:SAMTOOLS_STATS</title><rect x="1247" y="170" width="183" height="42" rx="7"/><text x="1338" y="188" text-anchor="middle">SAMTOOLS_STATS</text><text class="dag-scope" x="1338" y="202" text-anchor="middle">…_PICARD:BAM_STATS_SAMTOOLS</text></g>
+      <g class="dag-node eq" data-n="13" tabindex="0"><title>NFCORE_RNAVAR:RNAVAR:BAM_MARKDUPLICATES_PICARD:PICARD_MARKDUPLICATES</title><rect x="757" y="22" width="183" height="42" rx="7"/><text x="848" y="40" text-anchor="middle">PICARD_MARKDUPLICATES</text><text class="dag-scope" x="848" y="54" text-anchor="middle">…:BAM_MARKDUPLICATES_PICARD</text></g>
+      <g class="dag-node eq" data-n="14" tabindex="0"><title>NFCORE_RNAVAR:RNAVAR:FASTQC</title><rect x="267" y="96" width="183" height="42" rx="7"/><text x="358" y="114" text-anchor="middle">FASTQC</text><text class="dag-scope" x="358" y="128" text-anchor="middle">RNAVAR</text></g>
+      <g class="dag-node eq" data-n="15" tabindex="0"><title>NFCORE_RNAVAR:RNAVAR:FASTQ_ALIGN_STAR:STAR_ALIGN</title><rect x="267" y="170" width="183" height="42" rx="7"/><text x="358" y="188" text-anchor="middle">STAR_ALIGN</text><text class="dag-scope" x="358" y="202" text-anchor="middle">RNAVAR:FASTQ_ALIGN_STAR</text></g>
+      <g class="dag-node eq" data-n="16" tabindex="0"><title>NFCORE_RNAVAR:RNAVAR:GATK4_BASERECALIBRATOR</title><rect x="1982" y="22" width="183" height="42" rx="7"/><text x="2073" y="40" text-anchor="middle">GATK4_BASERECALIBRATOR</text><text class="dag-scope" x="2073" y="54" text-anchor="middle">RNAVAR</text></g>
+      <g class="dag-node eq" data-n="17" tabindex="0"><title>NFCORE_RNAVAR:PREPARE_GENOME:GFFREAD</title><rect x="22" y="22" width="183" height="42" rx="7"/><text x="113" y="40" text-anchor="middle">GFFREAD</text><text class="dag-scope" x="113" y="54" text-anchor="middle">PREPARE_GENOME</text></g>
+      <g class="dag-node eq" data-n="18" tabindex="0"><title>NFCORE_RNAVAR:RNAVAR:BAM_MARKDUPLICATES_PICARD:SAMTOOLS_INDEX</title><rect x="1002" y="22" width="183" height="42" rx="7"/><text x="1093" y="40" text-anchor="middle">SAMTOOLS_INDEX</text><text class="dag-scope" x="1093" y="54" text-anchor="middle">…:BAM_MARKDUPLICATES_PICARD</text></g>
+      <g class="dag-node eq" data-n="19" tabindex="0"><title>NFCORE_RNAVAR:PREPARE_GENOME:SAMTOOLS_FAIDX</title><rect x="22" y="96" width="183" height="42" rx="7"/><text x="113" y="114" text-anchor="middle">SAMTOOLS_FAIDX</text><text class="dag-scope" x="113" y="128" text-anchor="middle">PREPARE_GENOME</text></g>
+      <g class="dag-node eq" data-n="20" tabindex="0"><title>NFCORE_RNAVAR:RNAVAR:FASTQ_ALIGN_STAR:BAM_SORT_STATS_SAMTOOLS_GENOME:SAMTOOLS_SORT</title><rect x="512" y="170" width="183" height="42" rx="7"/><text x="603" y="188" text-anchor="middle">SAMTOOLS_SORT</text><text class="dag-scope" x="603" y="202" text-anchor="middle">…SORT_STATS_SAMTOOLS_GENOME</text></g>
+      <g class="dag-node eq" data-n="21" tabindex="0"><title>NFCORE_RNAVAR:RNAVAR:CAT_FASTQ</title><rect x="22" y="170" width="183" height="42" rx="7"/><text x="113" y="188" text-anchor="middle">CAT_FASTQ</text><text class="dag-scope" x="113" y="202" text-anchor="middle">RNAVAR</text></g>
+      <g class="dag-node eq" data-n="22" tabindex="0"><title>NFCORE_RNAVAR:RNAVAR:FASTQ_ALIGN_STAR:BAM_SORT_STATS_SAMTOOLS_GENOME:SAMTOOLS_INDEX</title><rect x="757" y="96" width="183" height="42" rx="7"/><text x="848" y="114" text-anchor="middle">SAMTOOLS_INDEX</text><text class="dag-scope" x="848" y="128" text-anchor="middle">…SORT_STATS_SAMTOOLS_GENOME</text></g>
+      <g class="dag-node eq" data-n="23" tabindex="0"><title>NFCORE_RNAVAR:RNAVAR:FASTQ_ALIGN_STAR:BAM_SORT_STATS_SAMTOOLS_GENOME:BAM_STATS_SAMTOOLS:SAMTOOLS_FLAGSTAT</title><rect x="1002" y="96" width="183" height="42" rx="7"/><text x="1093" y="114" text-anchor="middle">SAMTOOLS_FLAGSTAT</text><text class="dag-scope" x="1093" y="128" text-anchor="middle">…_GENOME:BAM_STATS_SAMTOOLS</text></g>
+      <g class="dag-node eq" data-n="24" tabindex="0"><title>NFCORE_RNAVAR:RNAVAR:FASTQ_ALIGN_STAR:BAM_SORT_STATS_SAMTOOLS_GENOME:BAM_STATS_SAMTOOLS:SAMTOOLS_IDXSTATS</title><rect x="1002" y="170" width="183" height="42" rx="7"/><text x="1093" y="188" text-anchor="middle">SAMTOOLS_IDXSTATS</text><text class="dag-scope" x="1093" y="202" text-anchor="middle">…_GENOME:BAM_STATS_SAMTOOLS</text></g>
+      <g class="dag-node eq" data-n="25" tabindex="0"><title>NFCORE_RNAVAR:RNAVAR:FASTQ_ALIGN_STAR:BAM_SORT_STATS_SAMTOOLS_GENOME:BAM_STATS_SAMTOOLS:SAMTOOLS_STATS</title><rect x="1002" y="244" width="183" height="42" rx="7"/><text x="1093" y="262" text-anchor="middle">SAMTOOLS_STATS</text><text class="dag-scope" x="1093" y="276" text-anchor="middle">…_GENOME:BAM_STATS_SAMTOOLS</text></g>
+      <g class="dag-node eq" data-n="26" tabindex="0"><title>NFCORE_RNAVAR:PREPARE_GENOME:UNTAR</title><rect x="22" y="244" width="183" height="42" rx="7"/><text x="113" y="262" text-anchor="middle">UNTAR</text><text class="dag-scope" x="113" y="276" text-anchor="middle">PREPARE_GENOME</text></g>
+      <g class="dag-node eq" data-n="27" tabindex="0"><title>NFCORE_RNAVAR:RNAVAR:SPLITNCIGAR:SAMTOOLS_INDEX</title><rect x="1737" y="22" width="183" height="42" rx="7"/><text x="1828" y="40" text-anchor="middle">SAMTOOLS_INDEX</text><text class="dag-scope" x="1828" y="54" text-anchor="middle">RNAVAR:SPLITNCIGAR</text></g>
+      <g class="dag-node eq" data-n="28" tabindex="0"><title>NFCORE_RNAVAR:RNAVAR:SPLITNCIGAR:SAMTOOLS_MERGE</title><rect x="1492" y="22" width="183" height="42" rx="7"/><text x="1583" y="40" text-anchor="middle">SAMTOOLS_MERGE</text><text class="dag-scope" x="1583" y="54" text-anchor="middle">RNAVAR:SPLITNCIGAR</text></g>
+      <g class="dag-node eq" data-n="29" tabindex="0"><title>NFCORE_RNAVAR:RNAVAR:GATK4_HAPLOTYPECALLER</title><rect x="2717" y="96" width="183" height="42" rx="7"/><text x="2808" y="114" text-anchor="middle">GATK4_HAPLOTYPECALLER</text><text class="dag-scope" x="2808" y="128" text-anchor="middle">RNAVAR</text></g>
+      <g class="dag-node eq" data-n="30" tabindex="0"><title>NFCORE_RNAVAR:RNAVAR:GATK4_INTERVALLISTTOOLS</title><rect x="757" y="170" width="183" height="42" rx="7"/><text x="848" y="188" text-anchor="middle">GATK4_INTERVALLISTTOOLS</text><text class="dag-scope" x="848" y="202" text-anchor="middle">RNAVAR</text></g>
+      <g class="dag-node eq" data-n="31" tabindex="0"><title>NFCORE_RNAVAR:RNAVAR:SPLITNCIGAR:GATK4_SPLITNCIGARREADS</title><rect x="1247" y="244" width="183" height="42" rx="7"/><text x="1338" y="262" text-anchor="middle">GATK4_SPLITNCIGARREADS</text><text class="dag-scope" x="1338" y="276" text-anchor="middle">RNAVAR:SPLITNCIGAR</text></g>
     </svg>
+    </div>
   </div>
     </div>
     <div class="tab-panel" data-tab="b">
   <div class="dag-graph">
-    <svg class="dag-svg" viewBox="0 0 3132 332" width="3132" height="332" role="img" aria-label="Process wiring diagram">
+    <div class="dag-tools" hidden>
+      <div class="seg" role="group" aria-label="Zoom"><button type="button" class="dag-z" data-z="out" title="Zoom out" aria-label="Zoom out">&minus;</button><span class="dag-pct" aria-live="polite">100%</span><button type="button" class="dag-z" data-z="in" title="Zoom in" aria-label="Zoom in">+</button><button type="button" class="dag-z" data-z="fit" title="Fit the width">Fit</button><button type="button" class="dag-z" data-z="one" title="Actual size">1:1</button></div>
+      <span class="dag-hint">Ctrl/&#8984; + scroll to zoom &middot; drag to pan &middot; click a process to trace it</span>
+    </div>
+    <div class="dag-view">
+    <svg class="dag-svg" data-view="full" viewBox="0 0 3657 382" width="3657" height="382" role="img" aria-label="Process wiring diagram">
       <defs>
-        <marker id="dag-arr-eq" markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto" markerUnits="userSpaceOnUse"><path class="dag-ah eq" d="M0,0 L7,3 L0,6 Z"/></marker>
-        <marker id="dag-arr-add" markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto" markerUnits="userSpaceOnUse"><path class="dag-ah add" d="M0,0 L7,3 L0,6 Z"/></marker>
-        <marker id="dag-arr-rem" markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto" markerUnits="userSpaceOnUse"><path class="dag-ah rem" d="M0,0 L7,3 L0,6 Z"/></marker>
+        <marker id="dag4-eq" markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto" markerUnits="userSpaceOnUse"><path class="dag-ah eq" d="M0,0 L7,3 L0,6 Z"/></marker>
+        <marker id="dag4-add" markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto" markerUnits="userSpaceOnUse"><path class="dag-ah add" d="M0,0 L7,3 L0,6 Z"/></marker>
+        <marker id="dag4-rem" markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto" markerUnits="userSpaceOnUse"><path class="dag-ah rem" d="M0,0 L7,3 L0,6 Z"/></marker>
       </defs>
-      <path class="dag-edge eq" d="M1010,38 L2540,38" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M1010,102 L2484,102 C2512,102 2512,47 2540,47" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M1010,166 L2484,166 C2512,166 2512,47 2540,47" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M2480,38 L2540,38" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M2480,102 L2488,102 C2514,102 2514,47 2540,47" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M2480,166 L2488,166 C2514,166 2514,47 2540,47" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M380,38 L440,38" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M170,38 L1070,38" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M170,47 C198,47 198,166 226,166 L860,166" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M170,47 C198,47 198,102 226,102 L440,102" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M590,38 L650,38" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M2900,38 L2960,38" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M2060,38 L2330,38" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M2270,38 L2330,38" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M2060,47 C2088,47 2088,102 2116,102 L2330,102" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M2270,47 C2296,47 2296,102 2322,102 L2330,102" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M170,47 C198,47 198,166 226,166 L2330,166" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M2060,47 C2088,47 2088,166 2116,166 L2330,166" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M2270,47 C2296,47 2296,166 2322,166 L2330,166" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M2690,102 L2698,102 C2724,102 2724,47 2750,47" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M1220,102 L2484,102 C2512,102 2512,47 2540,47" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M1220,166 L2484,166 C2512,166 2512,47 2540,47" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M1220,38 L2540,38" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M800,102 L2484,102 C2512,102 2512,47 2540,47" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M380,102 L2484,102 C2512,102 2512,47 2540,47" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M380,166 L2484,166 C2512,166 2512,47 2540,47" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M1850,38 L2540,38" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M170,102 L178,102 C204,102 204,47 230,47" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M800,102 L1070,102" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M1010,230 L1018,230 C1044,230 1044,111 1070,111" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M800,111 C828,111 828,166 856,166 L1070,166" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M1010,230 L1018,230 C1044,230 1044,175 1070,175" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M800,102 L1014,102 C1042,102 1042,47 1070,47" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M1010,230 L1018,230 C1044,230 1044,47 1070,47" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M170,47 C198,47 198,102 226,102 L650,102" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M590,102 L650,102" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M800,111 C826,111 826,230 852,230 L860,230" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M170,166 L178,166 C204,166 204,111 230,111" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M800,166 L808,166 C834,166 834,47 860,47" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M590,102 L804,102 C832,102 832,47 860,47" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M800,166 L808,166 C834,166 834,111 860,111" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M590,102 L860,102" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M800,166 L860,166" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M590,111 C618,111 618,166 646,166 L860,166" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M590,111 C616,111 616,166 642,166 L650,166" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M380,166 L388,166 C414,166 414,111 440,111" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M170,111 C196,111 196,166 222,166 L230,166" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M170,230 L178,230 C204,230 204,175 230,175" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M170,166 L230,166" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M170,38 L1700,38" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M800,38 L1700,38" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M1640,38 L1700,38" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M1430,38 L1700,38" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M170,47 C198,47 198,230 226,230 L2330,230" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M1010,294 L2274,294 C2302,294 2302,239 2330,239" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M2060,47 C2088,47 2088,230 2116,230 L2330,230" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M2270,47 C2296,47 2296,230 2322,230 L2330,230" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M800,47 C826,47 826,294 852,294 L860,294" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M2480,230 L2488,230 C2514,230 2514,111 2540,111" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M170,38 L2960,38" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M2690,102 L2904,102 C2932,102 2932,47 2960,47" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M170,38 L1910,38" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M1850,38 L1910,38" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M800,38 L1910,38" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M1640,38 L1910,38" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M1430,38 L1910,38" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M2060,38 L2120,38" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M170,47 C198,47 198,230 226,230 L1070,230" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M800,111 C828,111 828,230 856,230 L1070,230" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M1010,230 L1070,230" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M1010,294 L1018,294 C1044,294 1044,239 1070,239" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M1430,38 L1490,38" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M170,38 L1280,38" marker-end="url(#dag-arr-eq)"/>
-      <path class="dag-edge eq" d="M1220,230 L1228,230 C1254,230 1254,47 1280,47" marker-end="url(#dag-arr-eq)"/>
-      <g class="dag-node eq"><title>NFCORE_RNAVAR:RNAVAR:FASTQ_ALIGN_STAR:BAM_SORT_STATS_SAMTOOLS_GENOME:BAM_STATS_SAMTOOLS:SAMTOOLS_FLAGSTAT</title><rect x="862" y="22" width="148" height="32" rx="7"/><text x="936" y="42" text-anchor="middle">NFCORE_RNAVAR:RNAVA…</text></g>
-      <g class="dag-node eq"><title>MULTIQC</title><rect x="2542" y="22" width="148" height="32" rx="7"/><text x="2616" y="42" text-anchor="middle">MULTIQC</text></g>
-      <g class="dag-node eq"><title>NFCORE_RNAVAR:RNAVAR:FASTQ_ALIGN_STAR:BAM_SORT_STATS_SAMTOOLS_GENOME:BAM_STATS_SAMTOOLS:SAMTOOLS_IDXSTATS</title><rect x="862" y="86" width="148" height="32" rx="7"/><text x="936" y="106" text-anchor="middle">NFCORE_RNAVAR:RNAVA…</text></g>
-      <g class="dag-node eq"><title>NFCORE_RNAVAR:RNAVAR:FASTQ_ALIGN_STAR:BAM_SORT_STATS_SAMTOOLS_GENOME:BAM_STATS_SAMTOOLS:SAMTOOLS_STATS</title><rect x="862" y="150" width="148" height="32" rx="7"/><text x="936" y="170" text-anchor="middle">NFCORE_RNAVAR:RNAVA…</text></g>
-      <g class="dag-node eq"><title>NFCORE_RNAVAR:RNAVAR:RECALIBRATE:BAM_STATS_SAMTOOLS:SAMTOOLS_FLAGSTAT</title><rect x="2332" y="22" width="148" height="32" rx="7"/><text x="2406" y="42" text-anchor="middle">NFCORE_RNAVAR:RNAVA…</text></g>
-      <g class="dag-node eq"><title>NFCORE_RNAVAR:RNAVAR:RECALIBRATE:BAM_STATS_SAMTOOLS:SAMTOOLS_IDXSTATS</title><rect x="2332" y="86" width="148" height="32" rx="7"/><text x="2406" y="106" text-anchor="middle">NFCORE_RNAVAR:RNAVA…</text></g>
-      <g class="dag-node eq"><title>NFCORE_RNAVAR:RNAVAR:RECALIBRATE:BAM_STATS_SAMTOOLS:SAMTOOLS_STATS</title><rect x="2332" y="150" width="148" height="32" rx="7"/><text x="2406" y="170" text-anchor="middle">NFCORE_RNAVAR:RNAVA…</text></g>
-      <g class="dag-node eq"><title>NFCORE_RNAVAR:PREPARE_GENOME:GTF2BED</title><rect x="232" y="22" width="148" height="32" rx="7"/><text x="306" y="42" text-anchor="middle">NFCORE_RNAVAR:PREPA…</text></g>
-      <g class="dag-node eq"><title>NFCORE_RNAVAR:PREPARE_GENOME:REMOVEUNKNOWNREGIONS</title><rect x="442" y="22" width="148" height="32" rx="7"/><text x="516" y="42" text-anchor="middle">NFCORE_RNAVAR:PREPA…</text></g>
-      <g class="dag-node eq"><title>NFCORE_RNAVAR:PREPARE_GENOME:SAMTOOLS_FAIDX</title><rect x="22" y="22" width="148" height="32" rx="7"/><text x="96" y="42" text-anchor="middle">NFCORE_RNAVAR:PREPA…</text></g>
-      <g class="dag-node eq"><title>NFCORE_RNAVAR:RNAVAR:BAM_MARKDUPLICATES_PICARD:BAM_STATS_SAMTOOLS:SAMTOOLS_STATS</title><rect x="1072" y="22" width="148" height="32" rx="7"/><text x="1146" y="42" text-anchor="middle">NFCORE_RNAVAR:RNAVA…</text></g>
-      <g class="dag-node eq"><title>NFCORE_RNAVAR:RNAVAR:FASTQ_ALIGN_STAR:BAM_SORT_STATS_SAMTOOLS_GENOME:SAMTOOLS_SORT</title><rect x="442" y="86" width="148" height="32" rx="7"/><text x="516" y="106" text-anchor="middle">NFCORE_RNAVAR:RNAVA…</text></g>
-      <g class="dag-node eq"><title>NFCORE_RNAVAR:RNAVAR:GATK4_BEDTOINTERVALLIST</title><rect x="652" y="22" width="148" height="32" rx="7"/><text x="726" y="42" text-anchor="middle">NFCORE_RNAVAR:RNAVA…</text></g>
-      <g class="dag-node eq"><title>NFCORE_RNAVAR:RNAVAR:TABIX_HAPLOTYPECALLER</title><rect x="2752" y="22" width="148" height="32" rx="7"/><text x="2826" y="42" text-anchor="middle">NFCORE_RNAVAR:RNAVA…</text></g>
-      <g class="dag-node eq"><title>NFCORE_RNAVAR:RNAVAR:GATK4_VARIANTFILTRATION</title><rect x="2962" y="22" width="148" height="32" rx="7"/><text x="3036" y="42" text-anchor="middle">NFCORE_RNAVAR:RNAVA…</text></g>
-      <g class="dag-node eq"><title>NFCORE_RNAVAR:RNAVAR:RECALIBRATE:GATK4_APPLYBQSR</title><rect x="1912" y="22" width="148" height="32" rx="7"/><text x="1986" y="42" text-anchor="middle">NFCORE_RNAVAR:RNAVA…</text></g>
-      <g class="dag-node eq"><title>NFCORE_RNAVAR:RNAVAR:RECALIBRATE:SAMTOOLS_INDEX</title><rect x="2122" y="22" width="148" height="32" rx="7"/><text x="2196" y="42" text-anchor="middle">NFCORE_RNAVAR:RNAVA…</text></g>
-      <g class="dag-node eq"><title>NFCORE_RNAVAR:RNAVAR:GATK4_MERGEVCFS</title><rect x="2542" y="86" width="148" height="32" rx="7"/><text x="2616" y="106" text-anchor="middle">NFCORE_RNAVAR:RNAVA…</text></g>
-      <g class="dag-node eq"><title>NFCORE_RNAVAR:RNAVAR:BAM_MARKDUPLICATES_PICARD:BAM_STATS_SAMTOOLS:SAMTOOLS_FLAGSTAT</title><rect x="1072" y="86" width="148" height="32" rx="7"/><text x="1146" y="106" text-anchor="middle">NFCORE_RNAVAR:RNAVA…</text></g>
-      <g class="dag-node eq"><title>NFCORE_RNAVAR:RNAVAR:BAM_MARKDUPLICATES_PICARD:BAM_STATS_SAMTOOLS:SAMTOOLS_IDXSTATS</title><rect x="1072" y="150" width="148" height="32" rx="7"/><text x="1146" y="170" text-anchor="middle">NFCORE_RNAVAR:RNAVA…</text></g>
-      <g class="dag-node eq"><title>NFCORE_RNAVAR:RNAVAR:BAM_MARKDUPLICATES_PICARD:PICARD_MARKDUPLICATES</title><rect x="652" y="86" width="148" height="32" rx="7"/><text x="726" y="106" text-anchor="middle">NFCORE_RNAVAR:RNAVA…</text></g>
-      <g class="dag-node eq"><title>NFCORE_RNAVAR:RNAVAR:FASTQC</title><rect x="232" y="86" width="148" height="32" rx="7"/><text x="306" y="106" text-anchor="middle">NFCORE_RNAVAR:RNAVA…</text></g>
-      <g class="dag-node eq"><title>NFCORE_RNAVAR:RNAVAR:FASTQ_ALIGN_STAR:STAR_ALIGN</title><rect x="232" y="150" width="148" height="32" rx="7"/><text x="306" y="170" text-anchor="middle">NFCORE_RNAVAR:RNAVA…</text></g>
-      <g class="dag-node eq"><title>NFCORE_RNAVAR:RNAVAR:GATK4_BASERECALIBRATOR</title><rect x="1702" y="22" width="148" height="32" rx="7"/><text x="1776" y="42" text-anchor="middle">NFCORE_RNAVAR:RNAVA…</text></g>
-      <g class="dag-node eq"><title>NFCORE_RNAVAR:PREPARE_GENOME:GFFREAD</title><rect x="22" y="86" width="148" height="32" rx="7"/><text x="96" y="106" text-anchor="middle">NFCORE_RNAVAR:PREPA…</text></g>
-      <g class="dag-node eq"><title>NFCORE_RNAVAR:RNAVAR:BAM_MARKDUPLICATES_PICARD:SAMTOOLS_INDEX</title><rect x="862" y="214" width="148" height="32" rx="7"/><text x="936" y="234" text-anchor="middle">NFCORE_RNAVAR:RNAVA…</text></g>
-      <g class="dag-node eq"><title>NFCORE_RNAVAR:RNAVAR:CAT_FASTQ</title><rect x="22" y="150" width="148" height="32" rx="7"/><text x="96" y="170" text-anchor="middle">NFCORE_RNAVAR:RNAVA…</text></g>
-      <g class="dag-node eq"><title>NFCORE_RNAVAR:RNAVAR:FASTQ_ALIGN_STAR:BAM_SORT_STATS_SAMTOOLS_GENOME:SAMTOOLS_INDEX</title><rect x="652" y="150" width="148" height="32" rx="7"/><text x="726" y="170" text-anchor="middle">NFCORE_RNAVAR:RNAVA…</text></g>
-      <g class="dag-node eq"><title>NFCORE_RNAVAR:PREPARE_GENOME:UNTAR</title><rect x="22" y="214" width="148" height="32" rx="7"/><text x="96" y="234" text-anchor="middle">NFCORE_RNAVAR:PREPA…</text></g>
-      <g class="dag-node eq"><title>NFCORE_RNAVAR:RNAVAR:SPLITNCIGAR:SAMTOOLS_INDEX</title><rect x="1492" y="22" width="148" height="32" rx="7"/><text x="1566" y="42" text-anchor="middle">NFCORE_RNAVAR:RNAVA…</text></g>
-      <g class="dag-node eq"><title>NFCORE_RNAVAR:RNAVAR:SPLITNCIGAR:SAMTOOLS_MERGE</title><rect x="1282" y="22" width="148" height="32" rx="7"/><text x="1356" y="42" text-anchor="middle">NFCORE_RNAVAR:RNAVA…</text></g>
-      <g class="dag-node eq"><title>NFCORE_RNAVAR:RNAVAR:GATK4_HAPLOTYPECALLER</title><rect x="2332" y="214" width="148" height="32" rx="7"/><text x="2406" y="234" text-anchor="middle">NFCORE_RNAVAR:RNAVA…</text></g>
-      <g class="dag-node eq"><title>NFCORE_RNAVAR:RNAVAR:GATK4_INTERVALLISTTOOLS</title><rect x="862" y="278" width="148" height="32" rx="7"/><text x="936" y="298" text-anchor="middle">NFCORE_RNAVAR:RNAVA…</text></g>
-      <g class="dag-node eq"><title>NFCORE_RNAVAR:RNAVAR:SPLITNCIGAR:GATK4_SPLITNCIGARREADS</title><rect x="1072" y="214" width="148" height="32" rx="7"/><text x="1146" y="234" text-anchor="middle">NFCORE_RNAVAR:RNAVA…</text></g>
+      <path class="dag-edge eq" data-f="0" data-t="1" d="M1185,43 L2960,43" marker-end="url(#dag4-eq)"/>
+      <path class="dag-edge eq" data-f="2" data-t="1" d="M1185,117 L2904,117 C2932,117 2932,52 2960,52" marker-end="url(#dag4-eq)"/>
+      <path class="dag-edge eq" data-f="3" data-t="1" d="M1185,191 L2904,191 C2932,191 2932,52 2960,52" marker-end="url(#dag4-eq)"/>
+      <path class="dag-edge eq" data-f="4" data-t="1" d="M2900,43 L2960,43" marker-end="url(#dag4-eq)"/>
+      <path class="dag-edge eq" data-f="5" data-t="1" d="M2900,117 L2908,117 C2934,117 2934,52 2960,52" marker-end="url(#dag4-eq)"/>
+      <path class="dag-edge eq" data-f="6" data-t="1" d="M2900,191 L2908,191 C2934,191 2934,52 2960,52" marker-end="url(#dag4-eq)"/>
+      <path class="dag-edge eq" data-f="7" data-t="8" d="M450,43 L510,43" marker-end="url(#dag4-eq)"/>
+      <path class="dag-edge eq" data-f="9" data-t="10" d="M205,43 L1245,43" marker-end="url(#dag4-eq)"/>
+      <path class="dag-edge eq" data-f="9" data-t="3" d="M205,52 C233,52 233,191 261,191 L1000,191" marker-end="url(#dag4-eq)"/>
+      <path class="dag-edge eq" data-f="9" data-t="11" d="M205,52 C233,52 233,117 261,117 L510,117" marker-end="url(#dag4-eq)"/>
+      <path class="dag-edge eq" data-f="8" data-t="12" d="M695,43 L755,43" marker-end="url(#dag4-eq)"/>
+      <path class="dag-edge eq" data-f="13" data-t="14" d="M3390,43 L3450,43" marker-end="url(#dag4-eq)"/>
+      <path class="dag-edge eq" data-f="15" data-t="4" d="M2410,43 L2715,43" marker-end="url(#dag4-eq)"/>
+      <path class="dag-edge eq" data-f="16" data-t="4" d="M2655,43 L2715,43" marker-end="url(#dag4-eq)"/>
+      <path class="dag-edge eq" data-f="15" data-t="5" d="M2410,52 C2438,52 2438,117 2466,117 L2715,117" marker-end="url(#dag4-eq)"/>
+      <path class="dag-edge eq" data-f="16" data-t="5" d="M2655,52 C2681,52 2681,117 2707,117 L2715,117" marker-end="url(#dag4-eq)"/>
+      <path class="dag-edge eq" data-f="9" data-t="6" d="M205,52 C233,52 233,191 261,191 L2715,191" marker-end="url(#dag4-eq)"/>
+      <path class="dag-edge eq" data-f="15" data-t="6" d="M2410,52 C2438,52 2438,191 2466,191 L2715,191" marker-end="url(#dag4-eq)"/>
+      <path class="dag-edge eq" data-f="16" data-t="6" d="M2655,52 C2681,52 2681,191 2707,191 L2715,191" marker-end="url(#dag4-eq)"/>
+      <path class="dag-edge eq" data-f="17" data-t="13" d="M3145,117 L3153,117 C3179,117 3179,52 3205,52" marker-end="url(#dag4-eq)"/>
+      <path class="dag-edge eq" data-f="18" data-t="1" d="M1430,117 L2904,117 C2932,117 2932,52 2960,52" marker-end="url(#dag4-eq)"/>
+      <path class="dag-edge eq" data-f="19" data-t="1" d="M1430,191 L2904,191 C2932,191 2932,52 2960,52" marker-end="url(#dag4-eq)"/>
+      <path class="dag-edge eq" data-f="10" data-t="1" d="M1430,43 L2960,43" marker-end="url(#dag4-eq)"/>
+      <path class="dag-edge eq" data-f="20" data-t="1" d="M940,117 L2904,117 C2932,117 2932,52 2960,52" marker-end="url(#dag4-eq)"/>
+      <path class="dag-edge eq" data-f="21" data-t="1" d="M450,117 L2904,117 C2932,117 2932,52 2960,52" marker-end="url(#dag4-eq)"/>
+      <path class="dag-edge eq" data-f="22" data-t="1" d="M450,191 L2904,191 C2932,191 2932,52 2960,52" marker-end="url(#dag4-eq)"/>
+      <path class="dag-edge eq" data-f="23" data-t="1" d="M2165,43 L2960,43" marker-end="url(#dag4-eq)"/>
+      <path class="dag-edge eq" data-f="24" data-t="7" d="M205,117 L213,117 C239,117 239,52 265,52" marker-end="url(#dag4-eq)"/>
+      <path class="dag-edge eq" data-f="20" data-t="18" d="M940,117 L1245,117" marker-end="url(#dag4-eq)"/>
+      <path class="dag-edge eq" data-f="25" data-t="18" d="M1185,265 L1193,265 C1219,265 1219,126 1245,126" marker-end="url(#dag4-eq)"/>
+      <path class="dag-edge eq" data-f="20" data-t="19" d="M940,126 C968,126 968,191 996,191 L1245,191" marker-end="url(#dag4-eq)"/>
+      <path class="dag-edge eq" data-f="25" data-t="19" d="M1185,265 L1193,265 C1219,265 1219,200 1245,200" marker-end="url(#dag4-eq)"/>
+      <path class="dag-edge eq" data-f="20" data-t="10" d="M940,117 L1189,117 C1217,117 1217,52 1245,52" marker-end="url(#dag4-eq)"/>
+      <path class="dag-edge eq" data-f="25" data-t="10" d="M1185,265 L1193,265 C1219,265 1219,52 1245,52" marker-end="url(#dag4-eq)"/>
+      <path class="dag-edge eq" data-f="9" data-t="20" d="M205,52 C233,52 233,117 261,117 L755,117" marker-end="url(#dag4-eq)"/>
+      <path class="dag-edge eq" data-f="11" data-t="20" d="M695,117 L755,117" marker-end="url(#dag4-eq)"/>
+      <path class="dag-edge eq" data-f="20" data-t="25" d="M940,126 C966,126 966,265 992,265 L1000,265" marker-end="url(#dag4-eq)"/>
+      <path class="dag-edge eq" data-f="26" data-t="21" d="M205,191 L213,191 C239,191 239,126 265,126" marker-end="url(#dag4-eq)"/>
+      <path class="dag-edge eq" data-f="27" data-t="0" d="M940,191 L948,191 C974,191 974,52 1000,52" marker-end="url(#dag4-eq)"/>
+      <path class="dag-edge eq" data-f="11" data-t="0" d="M695,117 L944,117 C972,117 972,52 1000,52" marker-end="url(#dag4-eq)"/>
+      <path class="dag-edge eq" data-f="27" data-t="2" d="M940,191 L948,191 C974,191 974,126 1000,126" marker-end="url(#dag4-eq)"/>
+      <path class="dag-edge eq" data-f="11" data-t="2" d="M695,117 L1000,117" marker-end="url(#dag4-eq)"/>
+      <path class="dag-edge eq" data-f="27" data-t="3" d="M940,191 L1000,191" marker-end="url(#dag4-eq)"/>
+      <path class="dag-edge eq" data-f="11" data-t="3" d="M695,126 C723,126 723,191 751,191 L1000,191" marker-end="url(#dag4-eq)"/>
+      <path class="dag-edge eq" data-f="11" data-t="27" d="M695,126 C721,126 721,191 747,191 L755,191" marker-end="url(#dag4-eq)"/>
+      <path class="dag-edge eq" data-f="22" data-t="11" d="M450,191 L458,191 C484,191 484,126 510,126" marker-end="url(#dag4-eq)"/>
+      <path class="dag-edge eq" data-f="24" data-t="22" d="M205,126 C231,126 231,191 257,191 L265,191" marker-end="url(#dag4-eq)"/>
+      <path class="dag-edge eq" data-f="28" data-t="22" d="M205,265 L213,265 C239,265 239,200 265,200" marker-end="url(#dag4-eq)"/>
+      <path class="dag-edge eq" data-f="26" data-t="22" d="M205,191 L265,191" marker-end="url(#dag4-eq)"/>
+      <path class="dag-edge eq" data-f="9" data-t="23" d="M205,43 L1980,43" marker-end="url(#dag4-eq)"/>
+      <path class="dag-edge eq" data-f="12" data-t="23" d="M940,43 L1980,43" marker-end="url(#dag4-eq)"/>
+      <path class="dag-edge eq" data-f="29" data-t="23" d="M1920,43 L1980,43" marker-end="url(#dag4-eq)"/>
+      <path class="dag-edge eq" data-f="30" data-t="23" d="M1675,43 L1980,43" marker-end="url(#dag4-eq)"/>
+      <path class="dag-edge eq" data-f="9" data-t="31" d="M205,52 C233,52 233,265 261,265 L2715,265" marker-end="url(#dag4-eq)"/>
+      <path class="dag-edge eq" data-f="32" data-t="31" d="M1185,339 L2659,339 C2687,339 2687,274 2715,274" marker-end="url(#dag4-eq)"/>
+      <path class="dag-edge eq" data-f="15" data-t="31" d="M2410,52 C2438,52 2438,265 2466,265 L2715,265" marker-end="url(#dag4-eq)"/>
+      <path class="dag-edge eq" data-f="16" data-t="31" d="M2655,52 C2681,52 2681,265 2707,265 L2715,265" marker-end="url(#dag4-eq)"/>
+      <path class="dag-edge eq" data-f="12" data-t="32" d="M940,52 C966,52 966,339 992,339 L1000,339" marker-end="url(#dag4-eq)"/>
+      <path class="dag-edge eq" data-f="31" data-t="17" d="M2900,265 L2908,265 C2934,265 2934,126 2960,126" marker-end="url(#dag4-eq)"/>
+      <path class="dag-edge eq" data-f="9" data-t="14" d="M205,43 L3450,43" marker-end="url(#dag4-eq)"/>
+      <path class="dag-edge eq" data-f="17" data-t="14" d="M3145,117 L3394,117 C3422,117 3422,52 3450,52" marker-end="url(#dag4-eq)"/>
+      <path class="dag-edge eq" data-f="9" data-t="15" d="M205,43 L2225,43" marker-end="url(#dag4-eq)"/>
+      <path class="dag-edge eq" data-f="23" data-t="15" d="M2165,43 L2225,43" marker-end="url(#dag4-eq)"/>
+      <path class="dag-edge eq" data-f="12" data-t="15" d="M940,43 L2225,43" marker-end="url(#dag4-eq)"/>
+      <path class="dag-edge eq" data-f="29" data-t="15" d="M1920,43 L2225,43" marker-end="url(#dag4-eq)"/>
+      <path class="dag-edge eq" data-f="30" data-t="15" d="M1675,43 L2225,43" marker-end="url(#dag4-eq)"/>
+      <path class="dag-edge eq" data-f="15" data-t="16" d="M2410,43 L2470,43" marker-end="url(#dag4-eq)"/>
+      <path class="dag-edge eq" data-f="9" data-t="33" d="M205,52 C233,52 233,265 261,265 L1245,265" marker-end="url(#dag4-eq)"/>
+      <path class="dag-edge eq" data-f="20" data-t="33" d="M940,126 C968,126 968,265 996,265 L1245,265" marker-end="url(#dag4-eq)"/>
+      <path class="dag-edge eq" data-f="25" data-t="33" d="M1185,265 L1245,265" marker-end="url(#dag4-eq)"/>
+      <path class="dag-edge eq" data-f="32" data-t="33" d="M1185,339 L1193,339 C1219,339 1219,274 1245,274" marker-end="url(#dag4-eq)"/>
+      <path class="dag-edge eq" data-f="30" data-t="29" d="M1675,43 L1735,43" marker-end="url(#dag4-eq)"/>
+      <path class="dag-edge eq" data-f="9" data-t="30" d="M205,43 L1490,43" marker-end="url(#dag4-eq)"/>
+      <path class="dag-edge eq" data-f="33" data-t="30" d="M1430,265 L1438,265 C1464,265 1464,52 1490,52" marker-end="url(#dag4-eq)"/>
+      <g class="dag-node eq" data-n="0" tabindex="0"><title>NFCORE_RNAVAR:RNAVAR:FASTQ_ALIGN_STAR:BAM_SORT_STATS_SAMTOOLS_GENOME:BAM_STATS_SAMTOOLS:SAMTOOLS_FLAGSTAT</title><rect x="1002" y="22" width="183" height="42" rx="7"/><text x="1093" y="40" text-anchor="middle">SAMTOOLS_FLAGSTAT</text><text class="dag-scope" x="1093" y="54" text-anchor="middle">…_GENOME:BAM_STATS_SAMTOOLS</text></g>
+      <g class="dag-node eq" data-n="1" tabindex="0"><title>MULTIQC</title><rect x="2962" y="22" width="183" height="42" rx="7"/><text x="3053" y="47" text-anchor="middle">MULTIQC</text></g>
+      <g class="dag-node eq" data-n="2" tabindex="0"><title>NFCORE_RNAVAR:RNAVAR:FASTQ_ALIGN_STAR:BAM_SORT_STATS_SAMTOOLS_GENOME:BAM_STATS_SAMTOOLS:SAMTOOLS_IDXSTATS</title><rect x="1002" y="96" width="183" height="42" rx="7"/><text x="1093" y="114" text-anchor="middle">SAMTOOLS_IDXSTATS</text><text class="dag-scope" x="1093" y="128" text-anchor="middle">…_GENOME:BAM_STATS_SAMTOOLS</text></g>
+      <g class="dag-node eq" data-n="3" tabindex="0"><title>NFCORE_RNAVAR:RNAVAR:FASTQ_ALIGN_STAR:BAM_SORT_STATS_SAMTOOLS_GENOME:BAM_STATS_SAMTOOLS:SAMTOOLS_STATS</title><rect x="1002" y="170" width="183" height="42" rx="7"/><text x="1093" y="188" text-anchor="middle">SAMTOOLS_STATS</text><text class="dag-scope" x="1093" y="202" text-anchor="middle">…_GENOME:BAM_STATS_SAMTOOLS</text></g>
+      <g class="dag-node eq" data-n="4" tabindex="0"><title>NFCORE_RNAVAR:RNAVAR:RECALIBRATE:BAM_STATS_SAMTOOLS:SAMTOOLS_FLAGSTAT</title><rect x="2717" y="22" width="183" height="42" rx="7"/><text x="2808" y="40" text-anchor="middle">SAMTOOLS_FLAGSTAT</text><text class="dag-scope" x="2808" y="54" text-anchor="middle">…LIBRATE:BAM_STATS_SAMTOOLS</text></g>
+      <g class="dag-node eq" data-n="5" tabindex="0"><title>NFCORE_RNAVAR:RNAVAR:RECALIBRATE:BAM_STATS_SAMTOOLS:SAMTOOLS_IDXSTATS</title><rect x="2717" y="96" width="183" height="42" rx="7"/><text x="2808" y="114" text-anchor="middle">SAMTOOLS_IDXSTATS</text><text class="dag-scope" x="2808" y="128" text-anchor="middle">…LIBRATE:BAM_STATS_SAMTOOLS</text></g>
+      <g class="dag-node eq" data-n="6" tabindex="0"><title>NFCORE_RNAVAR:RNAVAR:RECALIBRATE:BAM_STATS_SAMTOOLS:SAMTOOLS_STATS</title><rect x="2717" y="170" width="183" height="42" rx="7"/><text x="2808" y="188" text-anchor="middle">SAMTOOLS_STATS</text><text class="dag-scope" x="2808" y="202" text-anchor="middle">…LIBRATE:BAM_STATS_SAMTOOLS</text></g>
+      <g class="dag-node eq" data-n="7" tabindex="0"><title>NFCORE_RNAVAR:PREPARE_GENOME:GTF2BED</title><rect x="267" y="22" width="183" height="42" rx="7"/><text x="358" y="40" text-anchor="middle">GTF2BED</text><text class="dag-scope" x="358" y="54" text-anchor="middle">PREPARE_GENOME</text></g>
+      <g class="dag-node eq" data-n="8" tabindex="0"><title>NFCORE_RNAVAR:PREPARE_GENOME:REMOVEUNKNOWNREGIONS</title><rect x="512" y="22" width="183" height="42" rx="7"/><text x="603" y="40" text-anchor="middle">REMOVEUNKNOWNREGIONS</text><text class="dag-scope" x="603" y="54" text-anchor="middle">PREPARE_GENOME</text></g>
+      <g class="dag-node eq" data-n="9" tabindex="0"><title>NFCORE_RNAVAR:PREPARE_GENOME:SAMTOOLS_FAIDX</title><rect x="22" y="22" width="183" height="42" rx="7"/><text x="113" y="40" text-anchor="middle">SAMTOOLS_FAIDX</text><text class="dag-scope" x="113" y="54" text-anchor="middle">PREPARE_GENOME</text></g>
+      <g class="dag-node eq" data-n="10" tabindex="0"><title>NFCORE_RNAVAR:RNAVAR:BAM_MARKDUPLICATES_PICARD:BAM_STATS_SAMTOOLS:SAMTOOLS_STATS</title><rect x="1247" y="22" width="183" height="42" rx="7"/><text x="1338" y="40" text-anchor="middle">SAMTOOLS_STATS</text><text class="dag-scope" x="1338" y="54" text-anchor="middle">…_PICARD:BAM_STATS_SAMTOOLS</text></g>
+      <g class="dag-node eq" data-n="11" tabindex="0"><title>NFCORE_RNAVAR:RNAVAR:FASTQ_ALIGN_STAR:BAM_SORT_STATS_SAMTOOLS_GENOME:SAMTOOLS_SORT</title><rect x="512" y="96" width="183" height="42" rx="7"/><text x="603" y="114" text-anchor="middle">SAMTOOLS_SORT</text><text class="dag-scope" x="603" y="128" text-anchor="middle">…SORT_STATS_SAMTOOLS_GENOME</text></g>
+      <g class="dag-node eq" data-n="12" tabindex="0"><title>NFCORE_RNAVAR:RNAVAR:GATK4_BEDTOINTERVALLIST</title><rect x="757" y="22" width="183" height="42" rx="7"/><text x="848" y="40" text-anchor="middle">GATK4_BEDTOINTERVALLIST</text><text class="dag-scope" x="848" y="54" text-anchor="middle">RNAVAR</text></g>
+      <g class="dag-node eq" data-n="13" tabindex="0"><title>NFCORE_RNAVAR:RNAVAR:TABIX_HAPLOTYPECALLER</title><rect x="3207" y="22" width="183" height="42" rx="7"/><text x="3298" y="40" text-anchor="middle">TABIX_HAPLOTYPECALLER</text><text class="dag-scope" x="3298" y="54" text-anchor="middle">RNAVAR</text></g>
+      <g class="dag-node eq" data-n="14" tabindex="0"><title>NFCORE_RNAVAR:RNAVAR:GATK4_VARIANTFILTRATION</title><rect x="3452" y="22" width="183" height="42" rx="7"/><text x="3543" y="40" text-anchor="middle">GATK4_VARIANTFILTRATION</text><text class="dag-scope" x="3543" y="54" text-anchor="middle">RNAVAR</text></g>
+      <g class="dag-node eq" data-n="15" tabindex="0"><title>NFCORE_RNAVAR:RNAVAR:RECALIBRATE:GATK4_APPLYBQSR</title><rect x="2227" y="22" width="183" height="42" rx="7"/><text x="2318" y="40" text-anchor="middle">GATK4_APPLYBQSR</text><text class="dag-scope" x="2318" y="54" text-anchor="middle">RNAVAR:RECALIBRATE</text></g>
+      <g class="dag-node eq" data-n="16" tabindex="0"><title>NFCORE_RNAVAR:RNAVAR:RECALIBRATE:SAMTOOLS_INDEX</title><rect x="2472" y="22" width="183" height="42" rx="7"/><text x="2563" y="40" text-anchor="middle">SAMTOOLS_INDEX</text><text class="dag-scope" x="2563" y="54" text-anchor="middle">RNAVAR:RECALIBRATE</text></g>
+      <g class="dag-node eq" data-n="17" tabindex="0"><title>NFCORE_RNAVAR:RNAVAR:GATK4_MERGEVCFS</title><rect x="2962" y="96" width="183" height="42" rx="7"/><text x="3053" y="114" text-anchor="middle">GATK4_MERGEVCFS</text><text class="dag-scope" x="3053" y="128" text-anchor="middle">RNAVAR</text></g>
+      <g class="dag-node eq" data-n="18" tabindex="0"><title>NFCORE_RNAVAR:RNAVAR:BAM_MARKDUPLICATES_PICARD:BAM_STATS_SAMTOOLS:SAMTOOLS_FLAGSTAT</title><rect x="1247" y="96" width="183" height="42" rx="7"/><text x="1338" y="114" text-anchor="middle">SAMTOOLS_FLAGSTAT</text><text class="dag-scope" x="1338" y="128" text-anchor="middle">…_PICARD:BAM_STATS_SAMTOOLS</text></g>
+      <g class="dag-node eq" data-n="19" tabindex="0"><title>NFCORE_RNAVAR:RNAVAR:BAM_MARKDUPLICATES_PICARD:BAM_STATS_SAMTOOLS:SAMTOOLS_IDXSTATS</title><rect x="1247" y="170" width="183" height="42" rx="7"/><text x="1338" y="188" text-anchor="middle">SAMTOOLS_IDXSTATS</text><text class="dag-scope" x="1338" y="202" text-anchor="middle">…_PICARD:BAM_STATS_SAMTOOLS</text></g>
+      <g class="dag-node eq" data-n="20" tabindex="0"><title>NFCORE_RNAVAR:RNAVAR:BAM_MARKDUPLICATES_PICARD:PICARD_MARKDUPLICATES</title><rect x="757" y="96" width="183" height="42" rx="7"/><text x="848" y="114" text-anchor="middle">PICARD_MARKDUPLICATES</text><text class="dag-scope" x="848" y="128" text-anchor="middle">…:BAM_MARKDUPLICATES_PICARD</text></g>
+      <g class="dag-node eq" data-n="21" tabindex="0"><title>NFCORE_RNAVAR:RNAVAR:FASTQC</title><rect x="267" y="96" width="183" height="42" rx="7"/><text x="358" y="114" text-anchor="middle">FASTQC</text><text class="dag-scope" x="358" y="128" text-anchor="middle">RNAVAR</text></g>
+      <g class="dag-node eq" data-n="22" tabindex="0"><title>NFCORE_RNAVAR:RNAVAR:FASTQ_ALIGN_STAR:STAR_ALIGN</title><rect x="267" y="170" width="183" height="42" rx="7"/><text x="358" y="188" text-anchor="middle">STAR_ALIGN</text><text class="dag-scope" x="358" y="202" text-anchor="middle">RNAVAR:FASTQ_ALIGN_STAR</text></g>
+      <g class="dag-node eq" data-n="23" tabindex="0"><title>NFCORE_RNAVAR:RNAVAR:GATK4_BASERECALIBRATOR</title><rect x="1982" y="22" width="183" height="42" rx="7"/><text x="2073" y="40" text-anchor="middle">GATK4_BASERECALIBRATOR</text><text class="dag-scope" x="2073" y="54" text-anchor="middle">RNAVAR</text></g>
+      <g class="dag-node eq" data-n="24" tabindex="0"><title>NFCORE_RNAVAR:PREPARE_GENOME:GFFREAD</title><rect x="22" y="96" width="183" height="42" rx="7"/><text x="113" y="114" text-anchor="middle">GFFREAD</text><text class="dag-scope" x="113" y="128" text-anchor="middle">PREPARE_GENOME</text></g>
+      <g class="dag-node eq" data-n="25" tabindex="0"><title>NFCORE_RNAVAR:RNAVAR:BAM_MARKDUPLICATES_PICARD:SAMTOOLS_INDEX</title><rect x="1002" y="244" width="183" height="42" rx="7"/><text x="1093" y="262" text-anchor="middle">SAMTOOLS_INDEX</text><text class="dag-scope" x="1093" y="276" text-anchor="middle">…:BAM_MARKDUPLICATES_PICARD</text></g>
+      <g class="dag-node eq" data-n="26" tabindex="0"><title>NFCORE_RNAVAR:RNAVAR:CAT_FASTQ</title><rect x="22" y="170" width="183" height="42" rx="7"/><text x="113" y="188" text-anchor="middle">CAT_FASTQ</text><text class="dag-scope" x="113" y="202" text-anchor="middle">RNAVAR</text></g>
+      <g class="dag-node eq" data-n="27" tabindex="0"><title>NFCORE_RNAVAR:RNAVAR:FASTQ_ALIGN_STAR:BAM_SORT_STATS_SAMTOOLS_GENOME:SAMTOOLS_INDEX</title><rect x="757" y="170" width="183" height="42" rx="7"/><text x="848" y="188" text-anchor="middle">SAMTOOLS_INDEX</text><text class="dag-scope" x="848" y="202" text-anchor="middle">…SORT_STATS_SAMTOOLS_GENOME</text></g>
+      <g class="dag-node eq" data-n="28" tabindex="0"><title>NFCORE_RNAVAR:PREPARE_GENOME:UNTAR</title><rect x="22" y="244" width="183" height="42" rx="7"/><text x="113" y="262" text-anchor="middle">UNTAR</text><text class="dag-scope" x="113" y="276" text-anchor="middle">PREPARE_GENOME</text></g>
+      <g class="dag-node eq" data-n="29" tabindex="0"><title>NFCORE_RNAVAR:RNAVAR:SPLITNCIGAR:SAMTOOLS_INDEX</title><rect x="1737" y="22" width="183" height="42" rx="7"/><text x="1828" y="40" text-anchor="middle">SAMTOOLS_INDEX</text><text class="dag-scope" x="1828" y="54" text-anchor="middle">RNAVAR:SPLITNCIGAR</text></g>
+      <g class="dag-node eq" data-n="30" tabindex="0"><title>NFCORE_RNAVAR:RNAVAR:SPLITNCIGAR:SAMTOOLS_MERGE</title><rect x="1492" y="22" width="183" height="42" rx="7"/><text x="1583" y="40" text-anchor="middle">SAMTOOLS_MERGE</text><text class="dag-scope" x="1583" y="54" text-anchor="middle">RNAVAR:SPLITNCIGAR</text></g>
+      <g class="dag-node eq" data-n="31" tabindex="0"><title>NFCORE_RNAVAR:RNAVAR:GATK4_HAPLOTYPECALLER</title><rect x="2717" y="244" width="183" height="42" rx="7"/><text x="2808" y="262" text-anchor="middle">GATK4_HAPLOTYPECALLER</text><text class="dag-scope" x="2808" y="276" text-anchor="middle">RNAVAR</text></g>
+      <g class="dag-node eq" data-n="32" tabindex="0"><title>NFCORE_RNAVAR:RNAVAR:GATK4_INTERVALLISTTOOLS</title><rect x="1002" y="318" width="183" height="42" rx="7"/><text x="1093" y="336" text-anchor="middle">GATK4_INTERVALLISTTOOLS</text><text class="dag-scope" x="1093" y="350" text-anchor="middle">RNAVAR</text></g>
+      <g class="dag-node eq" data-n="33" tabindex="0"><title>NFCORE_RNAVAR:RNAVAR:SPLITNCIGAR:GATK4_SPLITNCIGARREADS</title><rect x="1247" y="244" width="183" height="42" rx="7"/><text x="1338" y="262" text-anchor="middle">GATK4_SPLITNCIGARREADS</text><text class="dag-scope" x="1338" y="276" text-anchor="middle">RNAVAR:SPLITNCIGAR</text></g>
     </svg>
+    </div>
   </div>
     </div>
   </div>
@@ -5973,7 +6128,7 @@ html:not([data-theme="light"]) .rp-tri{fill:var(--bg)}
 </section>
 </main>
 <footer class="foot">
-  Generated by <a href="https://github.com/mribeirodantas/nf-diff" target="_blank" rel="noopener noreferrer"><strong>nf-diff</strong></a> v1.0.0 on 7 December 2026 at 15:56 BRT
+  Generated by <a href="https://github.com/mribeirodantas/nf-diff" target="_blank" rel="noopener noreferrer"><strong>nf-diff</strong></a> v1.0.1-dev on 7 December 2026 at 22:50 BRT
   <div class="foot-sub">Compares run history and cache produced by <a href="https://www.nextflow.io" target="_blank" rel="noopener noreferrer"><strong>Nextflow</strong></a>.</div>
 </footer>
 </div>
@@ -6181,6 +6336,143 @@ document.addEventListener('click', function(e){
         panels.forEach(function(p){ p.classList.toggle('is-active', p.getAttribute('data-tab') === which); });
       });
     });
+  });
+})();
+// Wiring diagrams: zoom (buttons, Ctrl/Cmd + wheel), drag to pan, the
+// "Changes only" / "Full graph" switch, and tracing a process's upstream and
+// downstream wiring on hover / click. Without this script each graph is
+// shown at its natural size in a scrolling box.
+(function(){
+  var MIN = 0.1, MAX = 2.5, STEP = 1.25;
+  document.querySelectorAll('.dag-graph').forEach(function(g){
+    var tools = g.querySelector('.dag-tools'), view = g.querySelector('.dag-view');
+    if(!tools || !view) return;
+    tools.hidden = false;
+    var pct = tools.querySelector('.dag-pct');
+    var scale = 1, auto = true, ready = false;
+    function cur(){ return view.querySelector('svg.dag-svg:not([hidden])'); }
+    function nat(s){ return [+s.getAttribute('width'), +s.getAttribute('height')]; }
+    function fitScale(){ var s = cur(); return s ? Math.min(1, (view.clientWidth - 2) / nat(s)[0]) : 1; }
+    function apply(){
+      var s = cur(); if(!s) return;
+      var n = nat(s);
+      s.style.width = Math.round(n[0] * scale) + 'px';
+      s.style.height = Math.round(n[1] * scale) + 'px';
+      pct.textContent = Math.round(scale * 100) + '%';
+    }
+    // Fit the width when the labels stay readable that way, else actual size.
+    function reset(){
+      if(!view.clientWidth) return;
+      var f = fitScale();
+      scale = f >= 0.6 ? f : 1; auto = true; ready = true; apply();
+    }
+    function zoomTo(s, cx, cy){
+      s = Math.max(MIN, Math.min(MAX, s));
+      if(cx == null){ cx = view.clientWidth / 2; cy = view.clientHeight / 2; }
+      var ratio = s / scale, x = view.scrollLeft + cx, y = view.scrollTop + cy;
+      scale = s; auto = false; apply();
+      view.scrollLeft = x * ratio - cx; view.scrollTop = y * ratio - cy;
+    }
+    function setView(v){
+      // SVG elements have no .hidden property: set the attribute itself.
+      view.querySelectorAll('svg.dag-svg').forEach(function(s){ s.toggleAttribute('hidden', s.getAttribute('data-view') !== v); });
+      g.querySelectorAll('.dag-legend [data-view]').forEach(function(e){ e.hidden = e.getAttribute('data-view') !== v; });
+      tools.querySelectorAll('.dag-v').forEach(function(b){
+        var on = b.getAttribute('data-v') === v;
+        b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      });
+      view.scrollLeft = 0; view.scrollTop = 0;
+      reset();
+    }
+    g.dagReset = function(){ if(!ready) reset(); };
+    tools.addEventListener('click', function(e){
+      var b = e.target.closest('button'); if(!b) return;
+      var z = b.getAttribute('data-z'), v = b.getAttribute('data-v');
+      if(v) setView(v);
+      else if(z === 'in') zoomTo(scale * STEP);
+      else if(z === 'out') zoomTo(scale / STEP);
+      else if(z === 'fit') { zoomTo(fitScale()); auto = true; }
+      else if(z === 'one') zoomTo(1);
+    });
+    view.addEventListener('wheel', function(e){
+      if(!(e.ctrlKey || e.metaKey)) return;
+      e.preventDefault();
+      var r = view.getBoundingClientRect();
+      zoomTo(scale * Math.pow(1.0018, -e.deltaY), e.clientX - r.left, e.clientY - r.top);
+    }, { passive: false });
+    // Drag the background to pan (mouse only; touch scrolls natively).
+    var drag = null, moved = false;
+    view.addEventListener('pointerdown', function(e){
+      if(e.pointerType !== 'mouse' || e.button !== 0) return;
+      drag = { x: e.clientX, y: e.clientY, l: view.scrollLeft, t: view.scrollTop }; moved = false;
+    });
+    window.addEventListener('pointermove', function(e){
+      if(!drag) return;
+      var dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+      if(!moved && Math.abs(dx) + Math.abs(dy) < 5) return;
+      moved = true; view.classList.add('panning');
+      view.scrollLeft = drag.l - dx; view.scrollTop = drag.t - dy;
+    });
+    window.addEventListener('pointerup', function(){ drag = null; view.classList.remove('panning'); });
+    var resizeT;
+    window.addEventListener('resize', function(){
+      clearTimeout(resizeT);
+      resizeT = setTimeout(function(){ if(auto && view.clientWidth) reset(); }, 120);
+    });
+
+    // Trace: a process plus everything upstream and downstream of it.
+    view.querySelectorAll('svg.dag-svg').forEach(function(svg){
+      var fwd = {}, back = {}, pinned = null;
+      svg.querySelectorAll('.dag-edge').forEach(function(e){
+        var f = e.getAttribute('data-f'), t = e.getAttribute('data-t');
+        (fwd[f] = fwd[f] || []).push(t); (back[t] = back[t] || []).push(f);
+      });
+      function walk(start, adj){
+        var seen = {}, stack = [start];
+        seen[start] = true;
+        while(stack.length){ (adj[stack.pop()] || []).forEach(function(v){ if(!seen[v]){ seen[v] = true; stack.push(v); } }); }
+        return seen;
+      }
+      function show(n){
+        svg.querySelectorAll('.on,.sel').forEach(function(e){ e.classList.remove('on', 'sel'); });
+        if(n == null){ svg.classList.remove('hl'); return; }
+        var up = walk(n, back), down = walk(n, fwd);
+        svg.classList.add('hl');
+        svg.querySelectorAll('[data-n]').forEach(function(e){
+          var i = e.getAttribute('data-n'); if(up[i] || down[i]) e.classList.add('on');
+        });
+        svg.querySelectorAll('[data-f]').forEach(function(e){
+          var f = e.getAttribute('data-f'), t = e.getAttribute('data-t');
+          if((up[f] && up[t]) || (down[f] && down[t])) e.classList.add('on');
+        });
+        var node = svg.querySelector('.dag-node[data-n="' + n + '"]');
+        if(node) node.classList.add('sel');
+      }
+      function nodeOf(e){ return e.target.closest && e.target.closest('.dag-node'); }
+      svg.addEventListener('mouseover', function(e){ var nd = nodeOf(e); if(nd && pinned == null) show(nd.getAttribute('data-n')); });
+      svg.addEventListener('mouseout', function(e){ var nd = nodeOf(e); if(nd && pinned == null) show(null); });
+      svg.addEventListener('focusin', function(e){ var nd = nodeOf(e); if(nd && pinned == null) show(nd.getAttribute('data-n')); });
+      svg.addEventListener('focusout', function(){ if(pinned == null) show(null); });
+      function activate(nd){
+        if(nd && nd.classList.contains('fold')){ pinned = null; show(null); setView('full'); return; }
+        var n = nd ? nd.getAttribute('data-n') : null;
+        pinned = (n != null && n !== pinned) ? n : null;
+        show(pinned != null ? pinned : null);
+      }
+      svg.addEventListener('click', function(e){ if(moved) return; activate(nodeOf(e)); });
+      svg.addEventListener('keydown', function(e){
+        var nd = nodeOf(e);
+        if(nd && (e.key === 'Enter' || e.key === ' ')){ e.preventDefault(); activate(nd); }
+        else if(e.key === 'Escape'){ pinned = null; show(null); }
+      });
+    });
+
+    if(tools.querySelector('.dag-v[data-v="focus"]')) setView('focus'); else reset();
+  });
+  // A graph inside a hidden tab has no width yet: size it when its tab opens.
+  document.addEventListener('click', function(e){
+    if(!e.target.closest || !e.target.closest('.tabset .tab')) return;
+    document.querySelectorAll('.tab-panel.is-active .dag-graph').forEach(function(g){ if(g.dagReset) g.dagReset(); });
   });
 })();
 
