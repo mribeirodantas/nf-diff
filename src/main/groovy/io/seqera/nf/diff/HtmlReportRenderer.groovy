@@ -640,7 +640,7 @@ ${body}    </div>
         final same = diff.metadata.findAll { FieldDiff fd -> !fd.changed }
         sb << '<section id="metadata" class="section">\n'
         sb << heading('Run metadata', shown ? "${shown.size()} differ" : null,
-                '<ul><li>Nextflow version, build and runtime (container engine, Wave, Fusion).</li><li>Source: the lineage store (<code>lineage.enabled=true</code>), else <code>.nextflow.log*</code> (last 10 runs only).</li><li>Plugin versions are not recorded by Nextflow, so they are not compared.</li><li>Fields that always differ (run name, session id, timing) are folded.</li></ul>')
+                '<ul><li>Nextflow version, build and runtime (container engine, Wave, Fusion).</li><li>Source: the lineage store (<code>lineage.enabled=true</code>), else <code>.nextflow.log*</code>. Nextflow keeps only the 10 most recent log files of a launch folder, so an older run can show no version.</li><li>Plugin versions are not compared.</li><li>Fields that always differ (run name, session id, launch time, durations, command, build, cached tasks) are folded.</li></ul>')
         if( shown ) {
             sb << '  <table class="kv">\n'
             sb << "    <thead><tr><th>Field</th>${runTh('a')}${runTh('b')}</tr></thead>\n  <tbody>\n"
@@ -683,7 +683,7 @@ ${body}    </div>
         sb << '<section id="params" class="section">\n'
         final changed = diff.params.findAll { FieldDiff fd -> fd.isHighlighted(ob) }
         sb << heading('Parameters &amp; options', diff.params ? "${changed.size()} differ" : null,
-                '<ul><li>Params (<code>--foo</code>) and options (<code>-profile</code>, <code>-r</code>) from the launch command and <code>-params-file</code>.</li><li><strong>Source</strong>: command line, params file or both. The command line wins.</li><li>Defaults and values from config files are in <a href="#config">Configuration</a>.</li></ul>')
+                '<ul><li>Params (<code>--foo</code>) and options (<code>-profile</code>, <code>-r</code>) from the launch command and <code>-params-file</code>.</li><li><strong>Source</strong>: command line, params file or both. The command line wins.</li><li>Param values set in config files, including pipeline defaults, are not compared.</li></ul>')
         if( diff.params.isEmpty() ) {
             sb << '  <p class="mode-note">No command-line parameters were recorded for these runs.</p>\n'
             sb << '</section>\n'
@@ -957,7 +957,7 @@ ${body}    </div>
         final same = rows.findAll { ProcRow r -> !r.changed }
         sb << '<section id="processes" class="section">\n'
         sb << heading('Processes &amp; software', "${changed.size()} differ",
-                '<ul><li>Task count, container and Conda spec for each process.</li><li><strong>new tool version</strong>: a tool version changed.</li><li><strong>image rebuilt</strong>: same tools and versions, new image (for example, a new Wave build).</li><li><strong>different tools</strong>: the tools changed.</li><li>Hover a tool name to see the full image.</li></ul>')
+                '<ul><li>Task count, container and Conda spec for each process.</li><li>The change labels are read from the image names and tags, not from the tools inside the images.</li><li><strong>new tool version</strong>: same tool names, a version in the tag changed.</li><li><strong>image rebuilt</strong>: same tools and versions, new image (for example, a new Wave build).</li><li><strong>different tools</strong>: the tool names changed. A tool repackaged under a new image name (for example <code>samtools</code> to <code>htslib_samtools</code>) shows here too.</li><li><strong>conda changed</strong>: same container, different Conda spec.</li><li>Hover a tool name to see the full image.</li></ul>')
         if( changed ) {
             sb << '  <table class="proc">\n'
             sb << '    <thead><tr><th>Process</th><th>Tasks</th><th>Software</th><th>Change</th></tr></thead>\n  <tbody>\n'
@@ -1091,7 +1091,7 @@ ${body}    </div>
         final slower = diff.regressions.count { RegressionDiff r -> r.regression } as int
         final faster = diff.regressions.size() - slower
         sb << heading('Performance', diff.regressions ? "${slower} slower · ${faster} faster in B" : null,
-                "<ul><li>Task metrics that changed by &ge; ${esc(thr)}%.</li><li>Each arrow goes from ${tag('a')} to ${tag('b')} (log scale).</li><li><strong>Identical work</strong>: same cache hash. The change comes from the environment.</li></ul>")
+                "<ul><li>Task metrics that changed by &ge; ${esc(thr)}%.</li><li>Each arrow goes from ${tag('a')} to ${tag('b')} (log scale).</li><li><strong>Identical work</strong>: same cache hash, so the change comes from the environment. Nextflow mixes the session id into the hash, so this can only show for runs of one session (<code>-resume</code>), and is usually empty.</li></ul>")
         if( diff.regressions.isEmpty() ) {
             sb << "  <p class=\"mode-note\">No task metric (realtime, peak RSS, peak VMEM) changed by &ge; ${esc(thr)}% between the runs.</p>\n"
             sb << '</section>\n'
@@ -1321,7 +1321,7 @@ ${body}    </div>
             return
         sb << '<section id="efficiency" class="section">\n'
         sb << heading('Resource efficiency', null,
-                '<ul><li>Peak CPU and memory use against the request of each process.</li><li><strong>over-provisioned</strong>: used less than 50%.</li><li><strong>tight</strong>: used 90% or more. Risk of OOM kills or throttling.</li><li>For information only. It does not change the verdict.</li></ul>')
+                '<ul><li>CPU and memory use against the request of each process: the highest average CPU use (<code>%cpu</code>) and the highest peak memory (<code>peak_rss</code>) of its tasks.</li><li><strong>over-provisioned</strong>: used less than 50%.</li><li><strong>tight</strong>: used 90% or more. Risk of OOM kills or throttling.</li><li>For information only. It does not change the verdict.</li></ul>')
         sb << '  <table class="proc">\n'
         sb << "    <thead><tr><th>Process</th><th>CPU eff. ${tag('a')}</th><th>CPU eff. ${tag('b')}</th><th>CPU</th>"
         sb << "<th>Mem eff. ${tag('a')}</th><th>Mem eff. ${tag('b')}</th><th>Mem</th></tr></thead>\n  <tbody>\n"
@@ -1570,7 +1570,7 @@ ${body}      </div>
         final changed = diff.dag.findAll { DiffResult.DagEdgeDiff d -> d.isAdded() || d.isRemoved() }
         sb << '<section id="dag" class="section">\n'
         sb << heading('Process wiring', changed ? plural(changed.size(), 'edge differs', 'edges differ') : null,
-                '<ul><li>Which process feeds which, from the DAG of each run.</li><li><strong>Changes</strong>: both runs in one graph. Solid orange is only in Run B. Dashed blue is only in Run A. On a large graph, <strong>Changes only</strong> keeps the changed wiring and its neighbours and folds the rest.</li><li>The other tabs show the graph of each run.</li><li>Click a process to trace what feeds it and what it feeds. Ctrl/&#8984; + scroll zooms.</li></ul>' + aboutNote(diff.dagNote))
+                '<ul><li>Which process feeds which. Read from the lineage store when there is one, otherwise from the input files linked into each task\'s work directory.</li><li><strong>Changes</strong>: both runs in one graph. Solid orange is only in Run B. Dashed blue is only in Run A. On a large graph, <strong>Changes only</strong> keeps the changed wiring and its neighbours and folds the rest.</li><li>The other tabs show the graph of each run.</li><li>Click a process to trace what feeds it and what it feeds. Ctrl/&#8984; + scroll zooms.</li></ul>' + aboutNote(diff.dagNote))
         if( changed.isEmpty() ) {
             sb << '  <p class="mode-note">No process&rarr;process wiring differences were detected.</p>\n'
             sb << '</section>\n'
@@ -2094,8 +2094,8 @@ ${body}      </div>
         final shown = diff.tasks.findAll { TaskDiff td -> td.kind != Kind.UNCHANGED }
         final same = diff.tasks.findAll { TaskDiff td -> td.kind == Kind.UNCHANGED }
         sb << '<section id="tasks" class="section">\n'
-        final about = '<ul><li>Tasks are matched by process and tag.</li><li>Click a row to see resource use, changed fields and script or container diffs.</li>' +
-                (diff.showObvious ? '' : '<li>Fields that always change (work dir, timing, resources) are not flagged. Use <code>--verbose</code> to flag them.</li>') + '</ul>'
+        final about = '<ul><li>Tasks are matched by name (process and tag). Untagged tasks of one process are matched by submission order, which can differ between runs; set a <code>tag</code> for reliable matching.</li><li>Click a row to see resource use, changed fields and script or container diffs.</li>' +
+                (diff.showObvious ? '' : '<li>Fields that always change (work dir, cache hash, host, timing and resource use) are not flagged. Changes to requested resources are. Use <code>--verbose</code> to flag them.</li>') + '</ul>'
         sb << heading('Tasks', total ? "${total} differ" : null, about)
         if( shown ) {
             sb << '  <div class="tlist">\n'

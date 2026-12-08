@@ -123,7 +123,7 @@ This layer summarises data from the Tasks layer. It does not count toward the ve
 
 - Flags matched tasks whose runtime (`realtime`) or peak memory (`peak_rss`, `peak_vmem`) changed by `--perf-threshold` percent or more. The default is `25`.
 - The worst regressions are first.
-- Tasks with the same cache hash are marked "same work". A `+200%` runtime on the same work is different from a slowdown where the work also changed.
+- Tasks with the same cache hash are marked "same work". A `+200%` runtime on the same work is different from a slowdown where the work also changed. The hash includes the session UUID, so the mark can only appear between runs of one session (`-resume`).
 - Improvements (run B faster or smaller) are shown, but only regressions are counted.
 
 ## Resource efficiency
