@@ -144,7 +144,7 @@ This layer uses the numeric trace metrics of matched tasks: `realtime`, `peak_rs
 
 - For each metric that changed by `--perf-threshold` percent or more, `nf-diff` records a signed delta.
 - The list is sorted with the worst regression first.
-- Each entry shows if both tasks had the same cache hash ("same work").
+- Each entry shows if both tasks had the same cache hash ("same work"). The hash includes the session UUID, so this can only happen between runs of one session (`-resume`).
 
 A `realtime` change must also be 1 second or more. Nextflow times tasks with the container's `date` command. In BusyBox-based images, such as many biocontainers, `date` has whole-second resolution. A task shorter than one second records `0`, and would show as `+∞%`.
 
