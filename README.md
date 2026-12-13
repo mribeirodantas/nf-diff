@@ -64,6 +64,12 @@ nextflow plugin nf-diff:diff tender_euler happy_curie
 # Emit Markdown for a PR comment
 nextflow plugin nf-diff:diff --last --format=md --output=diff.md
 
+# Emit software and reported tool version changes for a changelog
+nextflow plugin nf-diff:diff --last --format=md --section=software --output=software-changes.md
+
+# Include reported tool versions in JSON and the change verdict
+nextflow plugin nf-diff:diff --last --format=json --diff-versions --fail-on-change
+
 # CI gate: fail if anything meaningful changed
 nextflow plugin nf-diff:diff --last --fail-on-change
 ```

@@ -103,6 +103,10 @@ class DiffCommand {
     boolean verbose = false
     /** Report format: {@code html} (default), {@code json} or {@code md}. */
     String format = 'html'
+    String section = null
+    Path versionsFileA = null
+    Path versionsFileB = null
+    boolean diffVersions = false
     /** When true, return a non-zero exit code if the runs are not identical. */
     boolean failOnChange = false
     /**
@@ -290,7 +294,20 @@ class DiffCommand {
 
         // --summary-only suppresses the report body entirely, so there is no
         // point rendering it; the summary is computed either way.
-        final content = summaryOnly ? null : renderContent(diff, format)
+        final aliases = new HashMap<String,String>()
+        if( diffVersions ) {
+            diff.processes.each { DiffResult.ProcessDiff process ->
+                if( process.renamedFrom )
+                    aliases.put(process.renamedFrom, process.process)
+            }
+            final versionsA = ReportedVersions.read(snapA, versionsFileA, filter.withAliases(aliases))
+            final versionsB = ReportedVersions.read(snapB, versionsFileB, filter)
+            protectVersionInputs(versionsA.inputFiles + versionsB.inputFiles)
+            diff.reportedVersions = ReportedVersionComparison.compare(versionsA, versionsB, aliases, filter)
+        }
+        final content = summaryOnly ? null : (section == 'software'
+                ? new MarkdownReportRenderer().renderSoftwareChangelog(diff)
+                : renderContent(diff, format))
 
         // Extra formats from the same comparison (--output-html and friends).
         // Written even with --summary-only, since they were asked for by name.
@@ -310,11 +327,14 @@ class DiffCommand {
         final reportLine = summaryOnly
                 ? '  Report: (suppressed by --summary-only)'
                 : "  Report: ${destination} (${format})"
+        final versions = diff.reportedVersions
+        final versionsLine = versions == null ? '' :
+                "\n  Versions: ${versions.changedCount()} changed${!versions.runA.complete || !versions.runB.complete ? ' (incomplete)' : ''}"
         final summary = """\
 nf-diff: comparison complete
   Run A : ${snapA.label()}  (${snapA.tasks.size()} tasks)
   Run B : ${snapB.label()}  (${snapB.tasks.size()} tasks)
-  Diff  : ${diff.tasksChanged} changed, ${diff.tasksAdded} only-in-B, ${diff.tasksRemoved} only-in-A, ${diff.tasksUnchanged} unchanged
+  Diff  : ${diff.tasksChanged} changed, ${diff.tasksAdded} only-in-B, ${diff.tasksRemoved} only-in-A, ${diff.tasksUnchanged} unchanged${versionsLine}
   Mode  : ${verbose ? 'verbose (all fields, including always-changing ones)' : 'meaningful changes only (use --verbose for all fields)'}
 ${reportLine}${extraLines}"""
 
@@ -358,6 +378,23 @@ ${reportLine}${extraLines}"""
     /** True when the report should be written to stdout ({@code --output=-}). */
     protected boolean toStdout() {
         return outputFile.toString() == '-'
+    }
+
+    private void protectVersionInputs(Collection<Path> inputs) {
+        final outputs = new LinkedHashMap<Path,String>()
+        if( !summaryOnly && !toStdout() )
+            outputs.put(outputFile.toAbsolutePath().normalize(), '--output')
+        extraOutputs.each { String fmt, Path path ->
+            outputs.put(path.toAbsolutePath().normalize(), "--output-${fmt}".toString())
+        }
+        inputs.each { Path inputFile ->
+            final input = inputFile.toAbsolutePath().normalize()
+            outputs.each { Path path, String flag ->
+                if( path == input || (java.nio.file.Files.exists(path) && java.nio.file.Files.exists(input) &&
+                        java.nio.file.Files.isSameFile(path, input)) )
+                    throw new UsageException("${flag} would overwrite reported versions file '${inputFile}'")
+            }
+        }
     }
 
     /**
@@ -410,6 +447,18 @@ ${reportLine}${extraLines}"""
                 case '-f':
                 case '--format':
                     format = cur.requireValue()
+                    break
+                case '--section':
+                    section = cur.requireValue()
+                    break
+                case '--versions-a':
+                    versionsFileA = Paths.get(cur.requireValue())
+                    break
+                case '--versions-b':
+                    versionsFileB = Paths.get(cur.requireValue())
+                    break
+                case '--diff-versions':
+                    diffVersions = cur.boolValue()
                     break
                 case '--fail-on-change':
                     failOnChange = cur.boolValue()
@@ -608,6 +657,14 @@ ${reportLine}${extraLines}"""
             format = 'md'
         if( !FORMAT_EXTENSIONS.containsKey(format) )
             throw new UsageException("unsupported format '${format}' (expected 'html', 'json' or 'md')")
+        if( section != null && section != 'software' )
+            throw new UsageException("unsupported section '${section}' (expected 'software')")
+        if( section == 'software' && format != 'md' )
+            throw new UsageException('--section=software requires --format=md')
+        if( section == 'software' || versionsFileA != null || versionsFileB != null )
+            diffVersions = true
+        if( section == 'software' && summaryOnly )
+            throw new UsageException('--section=software cannot be combined with --summary-only')
 
         // When the user did not pick an output path, default the file extension
         // to match the chosen format rather than the .html default.
@@ -628,6 +685,17 @@ ${reportLine}${extraLines}"""
             if( clash != null )
                 throw new UsageException("${flag} and ${clash} both write to '${file}'")
             seen.put(key, flag)
+        }
+        [['--versions-a', versionsFileA], ['--versions-b', versionsFileB]].each { List it ->
+            final file = (Path) it[1]
+            if( file != null ) {
+                final input = file.toAbsolutePath().normalize()
+                seen.each { Path path, String output ->
+                    if( path == input || (java.nio.file.Files.exists(path) && java.nio.file.Files.exists(input) &&
+                            java.nio.file.Files.isSameFile(path, input)) )
+                        throw new UsageException("${output} would overwrite ${it[0]} '${file}'")
+                }
+            }
         }
     }
 
@@ -850,6 +918,14 @@ Options:
   --format=<fmt>       Report format: html (default), json, or md (markdown).
                        JSON is machine-readable for CI/dashboards; Markdown
                        is handy for pull-request comments.
+  --section=software   Write a changelog-ready software-only Markdown report.
+                       Requires --format=md and compares reported versions.
+  --diff-versions      Compare reported task versions in all report formats.
+                       Missing data is warned about, not treated as a change.
+  --versions-a=<file>
+  --versions-b=<file>  Read reported versions for each run from a YAML file
+                       instead of discovering versions.yml in task work dirs.
+                       Enables --diff-versions. Either may be supplied.
   --only=<globs>       Comma-separated process-name globs; only matching
                        processes/tasks are compared. `*` (spans `:` scopes)
                        and `?` are supported.

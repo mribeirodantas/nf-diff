@@ -34,10 +34,12 @@ class ProcessFilter {
 
     private final List<Pattern> only
     private final List<Pattern> exclude
+    private final Map<String,String> aliases
 
-    private ProcessFilter(List<Pattern> only, List<Pattern> exclude) {
+    private ProcessFilter(List<Pattern> only, List<Pattern> exclude, Map<String,String> aliases = [:]) {
         this.only = only
         this.exclude = exclude
+        this.aliases = aliases
     }
 
     /** Build a filter from raw glob strings; empty lists mean "no constraint". */
@@ -54,12 +56,17 @@ class ProcessFilter {
 
     /** Whether {@code process} survives the include/exclude rules. */
     boolean accepts(String process) {
-        final name = process ?: ''
+        final name = aliases.get(process) ?: process ?: ''
         if( !only.isEmpty() && !only.any { Pattern p -> p.matcher(name).matches() } )
             return false
         if( exclude.any { Pattern p -> p.matcher(name).matches() } )
             return false
         return true
+    }
+
+    /** Match old process names using their detected names in run B. */
+    ProcessFilter withAliases(Map<String,String> names) {
+        return new ProcessFilter(only, exclude, names)
     }
 
     /** Compile a glob (only {@code *} and {@code ?} are special) into a regex. */

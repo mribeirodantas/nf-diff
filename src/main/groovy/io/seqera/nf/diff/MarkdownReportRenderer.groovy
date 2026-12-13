@@ -47,6 +47,8 @@ class MarkdownReportRenderer {
         renderConfig(sb, diff)
         renderProcesses(sb, diff)
         renderSoftware(sb, diff)
+        if( diff.reportedVersions != null )
+            renderReportedVersions(sb, diff.reportedVersions)
         renderRegressions(sb, diff)
         renderEfficiency(sb, diff)
         renderTasks(sb, diff)
@@ -58,6 +60,85 @@ class MarkdownReportRenderer {
         return sb.toString()
     }
 
+    /** Render only observed software changes, suitable for a changelog. */
+    String renderSoftwareChangelog(DiffResult diff) {
+        final sb = new StringBuilder('## Software changes\n\n')
+        if( diff.runA != null && diff.runB != null )
+            sb << "Run A ${codeCell(diff.runA.runName ?: diff.runA.requestedId ?: 'unknown')} → Run B ${codeCell(diff.runB.runName ?: diff.runB.requestedId ?: 'unknown')}.\n\n"
+        sb << 'These are observations from the selected runs, not a complete pipeline inventory.\n\n'
+        renderReportedVersions(sb, diff.reportedVersions)
+
+        sb << '### Recorded environments\n\n'
+        sb << 'Container and Conda values are recorded task environments, not verified tool versions. '
+        sb << '"Not observed" means no task for that process was observed in that run.\n\n'
+        final environments = new StringBuilder()
+        diff.software.each { DiffResult.SoftwareDiff sw ->
+            if( sw.kind == DiffResult.Kind.ADDED || sw.kind == DiffResult.Kind.REMOVED ) {
+                final left = sw.kind == DiffResult.Kind.ADDED ? 'Not observed' : 'Observed'
+                final right = sw.kind == DiffResult.Kind.REMOVED ? 'Not observed' : 'Observed'
+                environments << "| ${codeCell(sw.process)} | Process | ${left} | ${right} |\n"
+            }
+            if( sw.containerChanged )
+                environmentRow(environments, sw, 'Container', sw.containersA, sw.containersB)
+            if( sw.condaChanged )
+                environmentRow(environments, sw, 'Conda', sw.condaA, sw.condaB)
+        }
+        if( environments.length() ) {
+            sb << '| Process | Environment | Run A | Run B |\n|---|---|---|---|\n'
+            sb << environments << '\n'
+        }
+        else
+            sb << '_No differences in recorded container or Conda values._\n\n'
+        sb << 'Missing environment values are not proof that no software was used.\n'
+        return sb.toString()
+    }
+
+    private void renderReportedVersions(StringBuilder sb, ReportedVersionComparison comparison) {
+        sb << '### Reported tool versions\n\n'
+        sb << 'Versions are reported by the pipeline, not inferred from container images. '
+        sb << '"Not reported" does not mean a tool was added or removed.\n\n'
+        final rows = new StringBuilder()
+        comparison.entries.findAll { ReportedVersionComparison.Entry entry -> entry.status != 'unchanged' }.each { ReportedVersionComparison.Entry entry ->
+            rows << "| ${codeCell(entry.process)} | ${codeCell(entry.tool)} | ${versionCell(entry.versionsA)} | ${versionCell(entry.versionsB)} | ${entry.status} |\n"
+        }
+        if( rows.length() ) {
+            sb << '| Process | Tool | Run A | Run B | Assessment |\n|---|---|---|---|---|\n'
+            sb << rows << '\n'
+        }
+        else
+            sb << '_No differences among reported versions._\n\n'
+        if( !comparison.runA.complete || !comparison.runB.complete )
+            sb << '> Reported version comparison is incomplete; missing data is not evidence of no change.\n\n'
+        comparison.runA.warnings.each { String warning -> sb << "> Run A: ${cell(warning)}\n\n" }
+        comparison.runB.warnings.each { String warning -> sb << "> Run B: ${cell(warning)}\n\n" }
+    }
+
+    private static void environmentRow(StringBuilder sb, DiffResult.SoftwareDiff sw, String kind,
+                                       List<String> a, List<String> b) {
+        final left = a.isEmpty() ? (sw.kind == DiffResult.Kind.ADDED ? 'Not observed' : 'Not recorded') : codeValues(a)
+        final right = b.isEmpty() ? (sw.kind == DiffResult.Kind.REMOVED ? 'Not observed' : 'Not recorded') : codeValues(b)
+        sb << "| ${codeCell(sw.process)} | ${kind} | ${left} | ${right} |\n"
+    }
+
+    private static String versionCell(Collection<String> versions) {
+        return versions == null || versions.isEmpty() ? 'Not reported' : codeValues(versions)
+    }
+
+    private static String codeValues(Collection<String> values) {
+        return values.collect { String value -> codeCell(value) }.join(', ')
+    }
+
+    private static String codeCell(String value) {
+        final text = cell(value ?: '')
+        final matcher = java.util.regex.Pattern.compile('`+').matcher(text)
+        int width = 1
+        while( matcher.find() )
+            width = Math.max(width, matcher.group().length() + 1)
+        final fence = '`' * width
+        final padded = text.startsWith('`') || text.endsWith('`') ? " ${text} " : text
+        return fence + padded + fence
+    }
+
     private void renderHeader(StringBuilder sb, DiffResult diff) {
         sb << '# nf-diff report\n\n'
         sb << "> Generated ${diff.generatedAt?.toInstant()} · "
@@ -65,7 +146,10 @@ class MarkdownReportRenderer {
         sb << '\n\n'
 
         if( diff.identical ) {
-            sb << '**The two runs are identical** at every inspected layer.\n\n'
+            if( diff.reportedVersions != null && !diff.reportedVersions.complete )
+                sb << '**No confirmed differences**, but the reported version comparison is incomplete.\n\n'
+            else
+                sb << '**The two runs are identical** at every inspected layer.\n\n'
         }
         else {
             sb << '## Summary\n\n'

@@ -17,6 +17,7 @@ The **Verdict** column tells you if a change in that layer makes the runs "not i
 | [Configuration](#configuration) | Did the configuration change? | Always on | No | Yes |
 | [Processes](#processes) | Did the topology change? | Always on | No | Yes |
 | [Software and versions](#software-and-versions) | Did the tools change? | Always on | No | Yes |
+| [Reported tool versions](#software-and-versions) | Did reported tool versions change? | `--diff-versions` | Usually | Yes, when confirmed |
 | [Tasks](#tasks) | Did a task change? | Always on | No | Yes |
 | [Failures](#failures) | What failed, and why? | Always on | No | No |
 | [Performance](#performance-regressions) | Did anything get slower or heavier? | Always on | No | Only with `--verbose` |
@@ -80,6 +81,10 @@ To turn this off, use `--detect-renames=false`. The processes then show as remov
 - A diff, for each process, of the container images and Conda package specs that it ran with.
 - For example, `biocontainers/fastqc:0.11.9` → `biocontainers/fastqc:0.12.1`, or a changed `bioconda::salmon=` pin.
 - `nf-diff` reads this data from the run cache. It does not need work directories.
+- With `--diff-versions`, `--section=software`, or explicit `--versions-a` /
+  `--versions-b` files, it also compares versions reported by tasks. Missing
+  version data is flagged as incomplete rather than treated as a change. See
+  [Software changelog](../../reference/output/#software-changelog).
 
 ## Tasks
 

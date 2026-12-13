@@ -58,6 +58,7 @@ class JsonReportRenderer {
                         tasksRecomputed: diff.tasksRecomputed,
                         regressions    : diff.regressionCount(),
                         softwareChanged : diff.softwareChangedCount(),
+                        reportedVersionsChanged: diff.reportedVersions?.changedCount() ?: 0,
                         outputsChanged : diff.outputsChangedCount(),
                         inputsChanged  : diff.inputsChangedCount(),
                         publishedChanged: diff.publishedChangedCount(),
@@ -81,6 +82,8 @@ class JsonReportRenderer {
                 configProvenance: configProvenanceModel(diff.configProvenance),
                 processes  : diff.processes.collect { processModel(it) },
                 software   : diff.software.collect { softwareModel(it) },
+                diffVersions: diff.reportedVersions != null,
+                reportedVersions: diff.reportedVersions != null ? reportedVersionsModel(diff.reportedVersions) : null,
                 efficiency : diff.efficiency.collect { efficiencyModel(it) },
                 failures   : [
                         runFailedA   : DiffResult.runFailed(diff.runA),
@@ -107,6 +110,26 @@ class JsonReportRenderer {
                 diffDag    : diff.diffDag,
                 dagNote    : diff.dagNote,
                 dag        : diff.dag.collect { dagEdgeModel(it) },
+        ] as Map<String,Object>
+    }
+
+    private Map<String,Object> reportedVersionsModel(ReportedVersionComparison comparison) {
+        return [
+                completeA: comparison.runA.complete,
+                completeB: comparison.runB.complete,
+                warningsA: comparison.runA.warnings,
+                warningsB: comparison.runB.warnings,
+                entries: comparison.entries.collect { ReportedVersionComparison.Entry entry ->
+                    [
+                            process  : entry.process,
+                            tool     : entry.tool,
+                            versionsA: entry.versionsA,
+                            versionsB: entry.versionsB,
+                            completeA: entry.completeA,
+                            completeB: entry.completeB,
+                            status   : entry.status,
+                    ]
+                },
         ] as Map<String,Object>
     }
 

@@ -727,6 +727,9 @@ class DiffResult {
      */
     List<SoftwareDiff> software = []
 
+    /** Opt-in comparison of versions reported by tasks, or null when not requested. */
+    ReportedVersionComparison reportedVersions
+
     /** True when any process's container or conda environment changed between runs. */
     boolean hasSoftwareChanges() {
         return software.any { it.kind == Kind.CHANGED }
@@ -1006,6 +1009,7 @@ class DiffResult {
                 config.every { !it.isHighlighted(showObvious) } &&
                 processes.every { it.unchanged } &&
                 !hasSoftwareChanges() &&
+                !(reportedVersions?.hasChanges() ?: false) &&
                 !hasOutputChanges() &&
                 !hasInputChanges() &&
                 !hasPublishedChanges() &&

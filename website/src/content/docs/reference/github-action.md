@@ -32,6 +32,8 @@ The Action tag and the plugin version are separate:
 | `only`, `exclude` | — | Process-name globs to keep or remove. |
 | `diff-all` | `true` | Turn on all four work-directory layers: outputs, inputs, logs and process wiring. Needs the work directories. |
 | `diff-outputs`, `diff-inputs`, `diff-logs`, `diff-dag` | `false` | Turn on one work-directory layer. Needs the work directories. |
+| `diff-versions` | `false` | Compare reported tool versions. Confirmed differences count toward `fail-on-change`. |
+| `versions-a`, `versions-b` | — | Merged reported versions YAML for either run. Supplying either enables version comparison and replaces discovery for that run. |
 | `published-a`, `published-b` | — | Published results folder (`outdir` or `publishDir`) of run A or run B. |
 | `perf-threshold` | — | Percentage change that flags a task metric. The plugin default is `25`. |
 | `verbose` | `false` | Also flag fields that always change. |
@@ -42,6 +44,7 @@ The Action tag and the plugin version are separate:
 | Input | Default | Description |
 | --- | --- | --- |
 | `format` | `md` | Report format: `md`, `html` or `json`. |
+| `section` | — | Set to `software` for the focused software changelog; requires `format: md`. |
 | `output` | `nf-diff-report.<ext>` | Report path. |
 | `fail-on-change` | `false` | Fail the step (exit code `3`) if the runs are not identical. |
 | `comment-pr` | `false` | Post the report as a PR comment. Use it with `format: md`. If the report is longer than GitHub's 65,536-character comment limit, the Action posts a short summary and an artifact link. |

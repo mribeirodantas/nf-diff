@@ -33,6 +33,10 @@ inputs:
     description: 'Report format: md (markdown, default), html, or json. Case-insensitive.'
     required: false
     default: 'md'
+  section:
+    description: 'Set to software for the changelog-ready Markdown report.'
+    required: false
+    default: ''
   output:
     description: 'Report output path. Defaults to nf-diff-report.<ext> for the chosen format.'
     required: false
@@ -61,6 +65,18 @@ inputs:
     description: 'Compare the input files staged into each matched task''s work dir.'
     required: false
     default: 'false'
+  diff-versions:
+    description: 'Compare versions reported in task versions.yml files.'
+    required: false
+    default: 'false'
+  versions-a:
+    description: 'Merged reported versions YAML for run A; enables version comparison.'
+    required: false
+    default: ''
+  versions-b:
+    description: 'Merged reported versions YAML for run B; enables version comparison.'
+    required: false
+    default: ''
   diff-logs:
     description: 'Compare per-task .command.out/.err/.log line by line.'
     required: false
@@ -192,6 +208,7 @@ runs:
         # the installed version when the caller pinned one.
         NXF_VER: ${{ inputs.nextflow-version }}
         INPUT_FORMAT: ${{ inputs.format }}
+        INPUT_SECTION: ${{ inputs.section }}
         INPUT_OUTPUT: ${{ inputs.output }}
         INPUT_LAST: ${{ inputs.last }}
         INPUT_RUN_A: ${{ inputs.run-a }}
@@ -201,6 +218,9 @@ runs:
         INPUT_PERF_THRESHOLD: ${{ inputs.perf-threshold }}
         INPUT_DIFF_OUTPUTS: ${{ inputs.diff-outputs }}
         INPUT_DIFF_INPUTS: ${{ inputs.diff-inputs }}
+        INPUT_DIFF_VERSIONS: ${{ inputs.diff-versions }}
+        INPUT_VERSIONS_A: ${{ inputs.versions-a }}
+        INPUT_VERSIONS_B: ${{ inputs.versions-b }}
         INPUT_DIFF_LOGS: ${{ inputs.diff-logs }}
         INPUT_DIFF_DAG: ${{ inputs.diff-dag }}
         INPUT_DIFF_ALL: ${{ inputs.diff-all }}
@@ -267,6 +287,10 @@ runs:
         [[ -n "$INPUT_PERF_THRESHOLD" ]] && base_args+=("--perf-threshold=$INPUT_PERF_THRESHOLD")
         [[ "$INPUT_DIFF_OUTPUTS" == 'true' ]] && base_args+=(--diff-outputs)
         [[ "$INPUT_DIFF_INPUTS" == 'true' ]] && base_args+=(--diff-inputs)
+        [[ "$INPUT_DIFF_VERSIONS" == 'true' ]] && base_args+=(--diff-versions)
+        [[ -n "$INPUT_VERSIONS_A" ]] && base_args+=("--versions-a=$INPUT_VERSIONS_A")
+        [[ -n "$INPUT_VERSIONS_B" ]] && base_args+=("--versions-b=$INPUT_VERSIONS_B")
+        [[ -n "$INPUT_SECTION" ]] && base_args+=("--section=$INPUT_SECTION")
         [[ "$INPUT_DIFF_LOGS" == 'true' ]] && base_args+=(--diff-logs)
         [[ "$INPUT_DIFF_DAG" == 'true' ]] && base_args+=(--diff-dag)
         [[ "$INPUT_DIFF_ALL" == 'true' ]] && base_args+=(--diff-all)

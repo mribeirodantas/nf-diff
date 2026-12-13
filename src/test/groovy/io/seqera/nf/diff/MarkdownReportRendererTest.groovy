@@ -51,6 +51,12 @@ class MarkdownReportRendererTest extends Specification {
         return new MarkdownReportRenderer().render(diff)
     }
 
+    private String changelog(DiffResult diff, ReportedVersions a, ReportedVersions b, ProcessFilter filter) {
+        def aliases = diff.processes.findAll { it.renamedFrom }.collectEntries { [(it.renamedFrom): it.process] }
+        diff.reportedVersions = ReportedVersionComparison.compare(a, b, aliases, filter)
+        return new MarkdownReportRenderer().renderSoftwareChangelog(diff)
+    }
+
     def 'renders the documented section skeleton'() {
         when:
         def text = md(
@@ -171,5 +177,94 @@ class MarkdownReportRendererTest extends Specification {
 
         then: 'the process topology table contains no unescaped pipe from the process cell'
         text.contains('| FOO |')
+    }
+
+    def 'software changelog preserves conflicting and missing reported versions'() {
+        given:
+        def diff = new RunComparator().compare(
+                snap('a', [task(process: 'FOO', name: 'FOO (1)', container: 'img:1')]),
+                snap('b', [task(process: 'FOO', name: 'FOO (1)', container: 'img:2')]))
+        def a = new ReportedVersions(values: ['FOO': ['tool': ['1', '1.1'] as Set]], complete: true)
+        def b = new ReportedVersions(values: ['FOO': ['other': ['2'] as Set]], complete: false,
+                warnings: ['missing versions.yml'])
+
+        when:
+        def text = changelog(diff, a, b, ProcessFilter.of([], []))
+
+        then:
+        text.contains('| `FOO` | `tool` | `1`, `1.1` | Not reported | incomplete |')
+        text.contains('| `FOO` | `other` | Not reported | `2` | changed |')
+        text.contains('comparison is incomplete')
+        text.contains('Run B: missing versions.yml')
+        text.contains('| `FOO` | Container | `img:1` | `img:2` |')
+        !text.contains('## Task detail')
+    }
+
+    def 'software changelog matches reported versions across detected process renames'() {
+        given:
+        def diff = new DiffResult()
+        diff.processes = [new DiffResult.ProcessDiff(process: 'NEW', renamedFrom: 'OLD')]
+        def a = new ReportedVersions(values: ['OLD': ['tool': ['1'] as Set]], complete: true)
+        def b = new ReportedVersions(values: ['NEW': ['tool': ['2'] as Set]], complete: true)
+
+        when:
+        def text = changelog(diff, a, b, ProcessFilter.of(['NEW'], []))
+
+        then:
+        text.contains('| `NEW` | `tool` | `1` | `2` | changed |')
+        !text.contains('Not reported | `2`')
+    }
+
+    def 'a process seen in only one run is not described as added to the pipeline'() {
+        given:
+        def diff = new DiffResult(software: [
+                new DiffResult.SoftwareDiff(process: 'FOO', kind: DiffResult.Kind.ADDED)])
+        def versions = new ReportedVersions(complete: false)
+
+        when:
+        def text = changelog(diff, versions, versions, ProcessFilter.of([], []))
+
+        then:
+        text.contains('| `FOO` | Process | Not observed | Observed |')
+        text.contains('not a complete pipeline inventory')
+    }
+
+    def 'software changelog preserves backticks and escapes table separators'() {
+        given:
+        def a = new ReportedVersions(values: ['FOO': ['tool|name': ['v`1'] as Set]], complete: true)
+        def b = new ReportedVersions(values: ['FOO': ['tool|name': ['v`2'] as Set]], complete: true)
+
+        when:
+        def text = changelog(new DiffResult(), a, b, ProcessFilter.of([], []))
+
+        then:
+        text.contains('| `FOO` | `tool\\|name` | ``v`1`` | ``v`2`` | changed |')
+    }
+
+    def 'the full Markdown report includes requested reported version changes'() {
+        given:
+        def diff = new RunComparator().compare(snap('a', []), snap('b', []))
+        def a = new ReportedVersions(values: ['FOO': ['tool': ['1'] as Set]])
+        def b = new ReportedVersions(values: ['FOO': ['tool': ['2'] as Set]])
+        diff.reportedVersions = ReportedVersionComparison.compare(a, b, [:], ProcessFilter.of([], []))
+
+        expect:
+        new MarkdownReportRenderer().render(diff).contains('| `FOO` | `tool` | `1` | `2` | changed |')
+    }
+
+    def 'incomplete reported versions qualify the full Markdown verdict'() {
+        given:
+        def diff = new RunComparator().compare(snap('a', []), snap('b', []))
+        def versionsA = new ReportedVersions(complete: true)
+        def versionsB = new ReportedVersions(complete: false, warnings: ['missing versions.yml'])
+        diff.reportedVersions = ReportedVersionComparison.compare(versionsA, versionsB, [:], ProcessFilter.of([], []))
+
+        when:
+        def text = new MarkdownReportRenderer().render(diff)
+
+        then:
+        diff.identical
+        text.contains('**No confirmed differences**, but the reported version comparison is incomplete.')
+        !text.contains('**The two runs are identical** at every inspected layer.')
     }
 }

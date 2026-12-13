@@ -61,6 +61,13 @@ See a full example in the [Gallery](../../gallery/).
 - The performance-regressions layer.
 - The resource-efficiency layer.
 - The recompute count.
+- With `--diff-versions`, a `reportedVersions` object with run-level
+  `completeA`, `completeB`, `warningsA`, `warningsB` and per-process/tool
+  `entries`. Each entry has `versionsA`, `versionsB`, per-process completeness
+  flags and a `status` of `changed`, `unchanged` or `incomplete`.
+
+Without version comparison, `diffVersions` is `false` and `reportedVersions`
+is `null`. `summary.reportedVersionsChanged` counts confirmed differences.
 
 Use it to diff in scripts, or to make assertions in a pipeline. To pipe it to another tool, use `--output=-`:
 
@@ -77,3 +84,63 @@ nextflow plugin nf-diff:diff --last --format=md --output=diff.md
 ```
 
 The [GitHub Action](../../ci/overview/) uses this format by default.
+
+### Software changelog
+
+For a focused report to copy into a changelog, run:
+
+```bash
+nextflow plugin nf-diff:diff old_run new_run --format=md --section=software --output=software-changes.md
+```
+
+The report compares tool versions reported in each task's `versions.yml`,
+then separately shows recorded container and Conda changes. It does not infer
+tool versions from image tags. Multiple reported versions of a tool are retained.
+A process seen in only one run is not necessarily added to or removed from the
+pipeline, and a missing value does not prove a tool was not used.
+
+Alternatively, supply a merged versions YAML for either run using
+`--versions-a=<file>` and `--versions-b=<file>`. A merged file maps process
+names to tool names and versions, for example:
+
+```bash
+nextflow plugin nf-diff:diff old_run new_run --format=md --section=software \
+  --versions-a=old-versions.yml --versions-b=new-versions.yml --output=-
+```
+
+```yaml
+WORKFLOW:FASTQC:
+  fastqc: "0.12.1"
+```
+
+An explicit file replaces task-level discovery for that run. Missing,
+unreadable or invalid version data is marked incomplete in the report; a
+comparison only covers tasks and versions observed in these runs. Task-level
+discovery needs local work directories, or a complete archive containing the
+files. Lightweight archives do not include task outputs.
+
+Use `--diff-versions` to include reported versions in a full HTML, Markdown or
+JSON report. Confirmed differences in reported values count toward
+`--fail-on-change`; incomplete data is warned about but does not by itself
+cause failure. An `incomplete` assessment means missing observations prevent a
+conclusive comparison. The report never treats an unreported tool as proof it
+was not installed. Report destinations cannot overwrite a versions file used
+by the comparison, including automatically discovered task files.
+
+A reported value counts as changed when it is absent from the other run and
+that run's version data for the process is complete. A confirmed change can
+still fail CI when an unrelated process has incomplete data. Conversely,
+missing data alone never establishes that a version is absent.
+When no differences are confirmed but version data is incomplete, HTML and
+Markdown reports say so rather than declaring the runs identical. The JSON
+`identical` field and exit code still reflect confirmed differences only.
+
+For example, the GitHub Action can produce the focused report:
+
+```yaml
+- uses: mribeirodantas/nf-diff@v1
+  with:
+    last: 'true'
+    section: software
+    format: md
+```

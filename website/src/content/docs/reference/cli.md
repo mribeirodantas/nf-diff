@@ -57,6 +57,7 @@ See [Compare files](../../guides/compare-files/) for details and examples. These
 | `--published-a=<dir>`, `--published-b=<dir>` | Compare the published results folders of run A and run B. Does not need work directories. Counts toward `--fail-on-change`. |
 | `--diff-logs` | Compare the `.command.out`, `.command.err` and `.command.log` files of each task. For information only. |
 | `--diff-dag` | Compare the process-to-process wiring. Uses the `.lineage/` store if there is one. For information only. |
+| `--diff-versions` | Compare reported tool versions from task `versions.yml` files. Confirmed differences count toward `--fail-on-change`; missing data is reported as incomplete. |
 | `--diff-all` | Turn on `--diff-outputs`, `--diff-inputs`, `--diff-logs` and `--diff-dag`. A later `--diff-<layer>=false` turns one layer off again. |
 
 ## Tune file comparison
@@ -87,6 +88,8 @@ See [Report formats](../output/) for what each format contains.
 | Option | Description |
 | --- | --- |
 | `--format=<fmt>` | Report format: `html` (default), `json`, or `md` (also `markdown`). |
+| `--section=software` | Write only the changelog-ready software report and enable reported-version comparison. Requires `--format=md`; cannot be combined with `--summary-only`. |
+| `--versions-a=<file>`, `--versions-b=<file>` | Reported tool versions for run A or B, respectively. Enables reported-version comparison. Each file replaces task-level discovery for that run; either option can be supplied alone. |
 | `--output=<file>` | Report path. Default: `nf-diff-report.<ext>`, where `<ext>` matches the format. Use `-` to write to stdout. |
 | `--output-html=<file>`, `--output-json=<file>`, `--output-md=<file>` | Also write the report in that format, from the same comparison. Use these instead of running `nf-diff` twice. Written even with `--summary-only`. Cannot be `-` or the `--output` path. |
 | `-q`, `--quiet`, `--summary-only` | Print only the summary block. Do not write the report. Exit codes do not change. |
@@ -97,6 +100,11 @@ When you use `--output=-`, `nf-diff` writes only the report to stdout. It writes
 ```bash
 nextflow plugin nf-diff:diff --last --format=json --output=- | jq .summary
 ```
+
+Reported-version comparison is opt-in except with `--section=software` or
+`--versions-a` / `--versions-b`. Confirmed differences count toward
+`--fail-on-change`; missing data alone does not. Extra output formats remain
+full reports, not software-only reports.
 
 ## CI
 

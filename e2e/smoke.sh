@@ -87,10 +87,15 @@ process SAY {
 
     output:
     path 'out.txt'
+    path 'versions.yml'
 
     script:
     """
     echo "${message}" > out.txt
+    cat > versions.yml <<END_VERSIONS
+    SAY:
+      smoke_tool: "${message}"
+    END_VERSIONS
     """
 }
 
@@ -134,6 +139,37 @@ nextflow plugin nf-diff:diff --last --format=md --output=report.md --output-html
 [[ -s report.md ]] || fail "report.md was not written (or is empty)"
 grep -qi '<html' report-extra.html || fail "--output-html did not write an HTML document"
 echo "smoke: extra output formats OK"
+
+# 3c) Software changelog: discover task versions and preserve both values.
+nextflow plugin nf-diff:diff --last --format=md --section=software --output=software.md
+grep -Fq '| `SAY` | `smoke_tool` | `hello` | `world` | changed |' software.md \
+    || fail "software report did not compare the task versions"
+
+# Use the same run twice so the only change comes from the reported versions.
+latest="$(tail -n 1 .nextflow/history | cut -f 3)"
+printf 'SAY:\n  smoke_tool: "1.0"\n' > versions-old.yml
+printf 'SAY:\n  smoke_tool: "2.0"\n' > versions-new.yml
+set +e
+nextflow plugin nf-diff:diff "$latest" "$latest" --format=json --diff-versions \
+    --versions-a=versions-old.yml --versions-b=versions-new.yml --fail-on-change --output=versions.json
+code=$?
+set -e
+[[ $code -eq 3 ]] || fail "reported version change alone should exit 3, got $code"
+python3 -c 'import json; d=json.load(open("versions.json")); e=d["reportedVersions"]["entries"][0]; assert not d["identical"] and e["versionsA"] == ["1.0"] and e["versionsB"] == ["2.0"] and e["status"] == "changed"'
+
+# Missing version data is visible, but does not by itself fail the comparison.
+nextflow plugin nf-diff:diff "$latest" "$latest" --format=json --diff-versions \
+    --versions-a=versions-old.yml --versions-b=missing-versions.yml --fail-on-change --output=incomplete.json
+python3 -c 'import json; d=json.load(open("incomplete.json")); assert d["identical"] and not d["reportedVersions"]["completeB"] and d["reportedVersions"]["entries"][0]["status"] == "incomplete"'
+
+# A report must not overwrite an automatically discovered task versions file.
+version_file="$(find work -name versions.yml -type f -print -quit)"
+[[ -n "$version_file" ]] || fail "task versions file was not found"
+if nextflow plugin nf-diff:diff --last --format=md --section=software --output="$version_file"; then
+    fail "software report overwrote a task versions file"
+fi
+grep -Fq 'smoke_tool:' "$version_file" || fail "task versions file was modified"
+echo "smoke: reported version comparison OK"
 
 # 4) CI exit-code contract: the two runs differ, so `--fail-on-change` must make
 #    the process exit 3 — the headline behaviour CI relies on. The `nextflow

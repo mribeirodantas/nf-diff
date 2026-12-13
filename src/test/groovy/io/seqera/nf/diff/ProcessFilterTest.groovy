@@ -100,4 +100,15 @@ class ProcessFilterTest extends Specification {
         filter.accepts('QC:FASTQC')
         !filter.accepts('ANNOTATE:SNPEFF')
     }
+
+    def 'aliases apply filters to the renamed process without changing the original filter'() {
+        given:
+        def filter = ProcessFilter.of(['NEW*'], ['NEW_SKIP'])
+        def renamed = filter.withAliases(['OLD': 'NEW', 'OLD_SKIP': 'NEW_SKIP'])
+
+        expect:
+        renamed.accepts('OLD')
+        !renamed.accepts('OLD_SKIP')
+        !filter.accepts('OLD')
+    }
 }

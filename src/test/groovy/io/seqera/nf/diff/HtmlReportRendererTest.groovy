@@ -61,6 +61,40 @@ class HtmlReportRendererTest extends Specification {
         return new HtmlReportRenderer().render(diffOf(a, b, verbose))
     }
 
+    def 'reported tool changes appear in the HTML process section'() {
+        given:
+        def diff = diffOf([task(process: 'FOO', name: 'FOO (1)')], [task(process: 'FOO', name: 'FOO (1)')])
+        def a = new ReportedVersions(values: ['FOO': ['tool': ['1.0'] as Set]])
+        def b = new ReportedVersions(values: ['FOO': ['tool': ['2.0'] as Set]])
+        diff.reportedVersions = ReportedVersionComparison.compare(a, b, [:], ProcessFilter.of([], []))
+
+        when:
+        def html = new HtmlReportRenderer().render(diff)
+
+        then:
+        html.contains('Reported tool versions')
+        html.contains('<td>FOO</td><td>tool</td><td>1.0</td><td>2.0</td><td>changed</td>')
+        html.contains('reported tool versions changed')
+        !diff.identical
+    }
+
+    def 'incomplete reported versions qualify the HTML headline and topbar'() {
+        given:
+        def diff = diffOf([], [])
+        def versionsA = new ReportedVersions(complete: true)
+        def versionsB = new ReportedVersions(complete: false, warnings: ['missing versions.yml'])
+        diff.reportedVersions = ReportedVersionComparison.compare(versionsA, versionsB, [:], ProcessFilter.of([], []))
+
+        when:
+        def html = new HtmlReportRenderer().render(diff)
+
+        then:
+        diff.identical
+        html.contains('No confirmed differences; reported version comparison incomplete')
+        html.contains('>versions incomplete</span>')
+        !html.contains('These runs are identical')
+    }
+
     // --------------------------------------------------------- regressions
 
     def 'renders a regressions section with a nav entry and the flagged metric'() {

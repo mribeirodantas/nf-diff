@@ -271,6 +271,217 @@ class DiffCommandTest extends Specification {
         new groovy.json.JsonSlurper().parse(json.toFile()) instanceof Map
     }
 
+    def 'software section compares supplied reported versions for archived runs'() {
+        given:
+        def archive = tmp.resolve('archive')
+        def store = new ArchiveStore(archive)
+        ['old', 'new'].eachWithIndex { String name, int i ->
+            def snap = new RunSnapshot(runName: name, sessionId: UUID.randomUUID(), status: 'OK',
+                    command: 'nextflow run main.nf', timestamp: new Date())
+            snap.tasks = [new TaskInfo(process: 'FOO', name: 'FOO (1)', exit: '0', status: 'COMPLETED',
+                    hash: "ab/${i}", container: "image:${i}")]
+            store.save(snap, false)
+        }
+        def project = Files.createDirectories(tmp.resolve('project'))
+        def oldVersions = Files.writeString(tmp.resolve('old.yml'), 'FOO:\n  tool: "1.0"\n')
+        def newVersions = Files.writeString(tmp.resolve('new.yml'), 'FOO:\n  tool: "2.0"\n')
+        def output = tmp.resolve('changes.md')
+        def jsonOutput = tmp.resolve('changes.json')
+        def htmlOutput = tmp.resolve('changes.html')
+
+        when:
+        def code = new DiffCommand().run(['old', 'new', "--dir=${project}".toString(),
+                "--archive-dir=${archive}".toString(), '--format=md', '--section=software',
+                "--versions-a=${oldVersions}".toString(), "--versions-b=${newVersions}".toString(),
+                "--output=${output}".toString(), "--output-json=${jsonOutput}".toString(),
+                "--output-html=${htmlOutput}".toString()])
+        def text = Files.readString(output)
+
+        then:
+        code == 0
+        text.contains('| `FOO` | `tool` | `1.0` | `2.0` | changed |')
+        text.contains('| `FOO` | Container | `image:0` | `image:1` |')
+        !text.contains('## Task detail')
+        !text.contains('comparison is incomplete')
+        new groovy.json.JsonSlurper().parse(jsonOutput.toFile()).reportedVersions.entries[0].status == 'changed'
+        Files.readString(htmlOutput).contains('<td>FOO</td><td>tool</td><td>1.0</td><td>2.0</td><td>changed</td>')
+    }
+
+    def 'software section rejects incompatible options'() {
+        when:
+        parse(['a', 'b'] + args)
+
+        then:
+        thrown(DiffCommand.UsageException)
+
+        where:
+        args << [
+                ['--section=software'],
+                ['--format=md', '--section=other'],
+                ['--format=md', '--section=software', '--summary-only']
+        ]
+    }
+
+    def 'reported versions are opt-in except for the software section or supplied files'() {
+        expect:
+        !parse(['a', 'b']).diffVersions
+        parse(['a', 'b', '--diff-versions']).diffVersions
+        !parse(['a', 'b', '--diff-versions=false']).diffVersions
+        parse(['a', 'b', '--format=md', '--section=software']).diffVersions
+        parse(['a', 'b', '--format=json', '--versions-a=versions.yml']).diffVersions
+    }
+
+    def 'software section writes only Markdown to stdout'() {
+        given:
+        def archive = tmp.resolve('archive')
+        def store = new ArchiveStore(archive)
+        ['run_one', 'run_two'].each { String name ->
+            store.save(new RunSnapshot(runName: name, sessionId: UUID.randomUUID(), status: 'OK',
+                    command: 'nextflow run main.nf', timestamp: new Date()), false)
+        }
+        def project = Files.createDirectories(tmp.resolve('project'))
+        def stdout = new ByteArrayOutputStream()
+        def stderr = new ByteArrayOutputStream()
+        def oldOut = System.out
+        def oldErr = System.err
+
+        when:
+        try {
+            System.setOut(new PrintStream(stdout))
+            System.setErr(new PrintStream(stderr))
+            new DiffCommand().run(['run_one', 'run_two', "--dir=${project}".toString(),
+                    "--archive-dir=${archive}".toString(), '--format=md', '--section=software', '--output=-'])
+        }
+        finally {
+            System.setOut(oldOut)
+            System.setErr(oldErr)
+        }
+
+        then:
+        stdout.toString('UTF-8').contains('## Software changes\n')
+        !stdout.toString('UTF-8').contains('comparison complete')
+        stderr.toString('UTF-8').contains('comparison complete')
+    }
+
+    def 'a software report cannot overwrite its versions input'() {
+        when:
+        parse(['a', 'b', '--format=md', '--section=software', '--versions-a=versions.yml',
+               '--output=versions.yml'])
+
+        then:
+        def e = thrown(DiffCommand.UsageException)
+        e.message.contains('overwrite --versions-a')
+    }
+
+    def 'a software report cannot overwrite a versions input through a symlink'() {
+        given:
+        def versions = Files.writeString(tmp.resolve('versions.yml'), 'FOO: {tool: 1}')
+        def alias = Files.createSymbolicLink(tmp.resolve('alias.yml'), versions)
+
+        when:
+        parse(['a', 'b', '--format=md', '--section=software', "--versions-a=${versions}".toString(),
+               "--output=${alias}".toString()])
+
+        then:
+        def e = thrown(DiffCommand.UsageException)
+        e.message.contains('overwrite --versions-a')
+    }
+
+    def 'reported version comparison participates in JSON and fail-on-change only when enabled'() {
+        given:
+        def archive = tmp.resolve('archive')
+        def store = new ArchiveStore(archive)
+        ['run_one', 'run_two'].each { String name ->
+            store.save(new RunSnapshot(runName: name, sessionId: UUID.randomUUID(), status: 'OK',
+                    command: 'nextflow run main.nf', timestamp: new Date(0),
+                    tasks: [new TaskInfo(process: 'FOO', name: 'FOO (1)', hash: 'ab/cdef',
+                            status: 'COMPLETED', exit: '0', script: 'echo hi')]), false)
+        }
+        def project = Files.createDirectories(tmp.resolve('project'))
+        def oldVersions = Files.writeString(tmp.resolve('old.yml'), 'FOO: {tool: 1.0}\n')
+        def newVersions = Files.writeString(tmp.resolve('new.yml'), 'FOO: {tool: 2.0}\n')
+        def output = tmp.resolve('result.json')
+        def base = ['run_one', 'run_two', "--dir=${project}".toString(), "--archive-dir=${archive}".toString(),
+                    '--format=json', "--output=${output}".toString(), '--fail-on-change']
+
+        when: 'the version layer is not requested'
+        def baselineCode = new DiffCommand().run(base)
+        def baseline = new groovy.json.JsonSlurper().parse(output.toFile())
+        then:
+        baselineCode == 0
+        !baseline.diffVersions
+        baseline.reportedVersions == null
+
+        when: 'reported versions are supplied'
+        def changedCode = new DiffCommand().run(base + ["--versions-a=${oldVersions}".toString(),
+                                                        "--versions-b=${newVersions}".toString()])
+        def changed = new groovy.json.JsonSlurper().parse(output.toFile())
+        then:
+        changedCode == 3
+        changed.diffVersions
+        !changed.identical
+        changed.summary.reportedVersionsChanged == 1
+        changed.reportedVersions.entries == [[process: 'FOO', tool: 'tool', versionsA: ['1.0'],
+                                               versionsB: ['2.0'], completeA: true, completeB: true, status: 'changed']]
+
+        when: 'the second version file is unavailable'
+        def incompleteCode = new DiffCommand().run(base + ["--versions-a=${oldVersions}".toString(),
+                                                           "--versions-b=${tmp.resolve('missing.yml')}".toString()])
+        def incomplete = new groovy.json.JsonSlurper().parse(output.toFile())
+        then:
+        incompleteCode == 0
+        incomplete.identical
+        !incomplete.reportedVersions.completeB
+        incomplete.reportedVersions.entries[0].status == 'incomplete'
+        incomplete.reportedVersions.warningsB
+
+        when: 'an unrelated process has invalid entries in both merged files'
+        Files.writeString(oldVersions, 'FOO: {tool: 1.0}\nBAR: {tool: null}\n')
+        Files.writeString(newVersions, 'FOO: {tool: 2.0}\nBAR: {tool: null}\n')
+        def partialCode = new DiffCommand().run(base + ["--versions-a=${oldVersions}".toString(),
+                                                        "--versions-b=${newVersions}".toString()])
+        def partial = new groovy.json.JsonSlurper().parse(output.toFile())
+        then:
+        partialCode == 3
+        !partial.reportedVersions.completeA && !partial.reportedVersions.completeB
+        partial.reportedVersions.entries.find { it.process == 'FOO' }.status == 'changed'
+    }
+
+    def 'discovered version files cannot be overwritten by main or extra reports'() {
+        given:
+        def work = Files.createDirectories(tmp.resolve('work'))
+        def versions = Files.writeString(work.resolve('versions.yml'), 'FOO: {tool: 1.0}\n')
+        def alias = Files.createSymbolicLink(tmp.resolve('alias.yml'), versions)
+        def archive = tmp.resolve('archive')
+        def store = new ArchiveStore(archive)
+        ['run_one', 'run_two'].each { String name ->
+            store.save(new RunSnapshot(runName: name, sessionId: UUID.randomUUID(), status: 'OK',
+                    command: 'nextflow run main.nf', timestamp: new Date(0),
+                    tasks: [new TaskInfo(process: 'FOO', name: 'FOO (1)', hash: 'ab/cdef',
+                            status: 'COMPLETED', exit: '0', workdir: work.toString())]), false)
+        }
+        def project = Files.createDirectories(tmp.resolve('project'))
+        def target = symlink ? alias : versions
+        def args = ['run_one', 'run_two', "--dir=${project}".toString(), "--archive-dir=${archive}".toString(),
+                    '--format=md', '--section=software']
+        args += extra ? ["--output=${tmp.resolve('report.md')}".toString(), "--output-html=${target}".toString()]
+                      : ["--output=${target}".toString()]
+
+        when:
+        new DiffCommand().run(args)
+
+        then:
+        def error = thrown(DiffCommand.UsageException)
+        error.message.contains('would overwrite reported versions file')
+        Files.readString(versions) == 'FOO: {tool: 1.0}\n'
+        !Files.exists(tmp.resolve('report.md'))
+
+        where:
+        extra | symlink
+        false | false
+        true  | true
+    }
+
     def 'the space-separated --format form is also accepted'() {
         expect:
         parse(['runA', 'runB', '--format', 'json']).format == 'json'

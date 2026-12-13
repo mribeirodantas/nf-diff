@@ -143,7 +143,7 @@ class HtmlReportRenderer {
     /** Short "11 tasks differ" / "identical" verdict for the top bar. */
     private static String shortVerdict(DiffResult diff) {
         if( diff.identical )
-            return 'identical'
+            return diff.reportedVersions != null && !diff.reportedVersions.complete ? 'versions incomplete' : 'identical'
         final total = diff.tasksChanged + diff.tasksAdded + diff.tasksRemoved
         return total ? "${total} task${total == 1 ? '' : 's'} differ".toString() : 'runs differ'
     }
@@ -151,7 +151,7 @@ class HtmlReportRenderer {
     // ------------------------------------------------------------------ topbar
 
     private void renderTopbar(StringBuilder sb, DiffResult diff) {
-        final vcls = diff.identical ? 'same' : 'diff'
+        final vcls = diff.identical && (diff.reportedVersions == null || diff.reportedVersions.complete) ? 'same' : 'diff'
         sb << '<header class="topbar">\n'
         sb << '  <a class="brand" href="#summary" aria-label="nf-diff: back to summary">' << brandMark('brand-mark') << '</a>\n'
         sb << '  <div class="runkey">'
@@ -351,7 +351,11 @@ ${details}      </dl>
         // Hero: the take-home only.
         sb << '  <div class="hero">\n'
         sb << '    <div class="hero-text">\n'
-        sb << "      <h1 class=\"takehome ${diff.identical ? 'same' : 'diff'}\">${diff.identical ? "These runs are identical ${ICON_OK_BIG}" : "These runs differ ${ICON_WARN_BIG}"}</h1>\n"
+        final incomplete = diff.reportedVersions != null && !diff.reportedVersions.complete
+        final headline = !diff.identical ? "These runs differ ${ICON_WARN_BIG}" :
+                (incomplete ? "No confirmed differences; reported version comparison incomplete ${ICON_WARN_BIG}" :
+                        "These runs are identical ${ICON_OK_BIG}")
+        sb << "      <h1 class=\"takehome ${diff.identical && !incomplete ? 'same' : 'diff'}\">${headline}</h1>\n"
         sb << '    </div>\n'
         sb << '    <a class="hero-logo" href="' << HOMEPAGE << '" target="_blank" rel="noopener noreferrer" title="nf-diff homepage">' << brandMark('hero-mark') << '</a>\n'
         sb << '  </div>\n'
@@ -931,10 +935,12 @@ ${body}    </div>
     private static class ProcRow {
         ProcessDiff pd
         DiffResult.SoftwareDiff sw
+        String versionProcess
+        boolean versionsChanged
 
-        String getProcess() { pd?.process ?: sw?.process }
+        String getProcess() { pd?.process ?: sw?.process ?: versionProcess }
         boolean isSoftwareChanged() { sw != null && sw.changed }
-        boolean isChanged() { (pd != null && !pd.unchanged) || softwareChanged }
+        boolean isChanged() { (pd != null && !pd.unchanged) || softwareChanged || versionsChanged }
 
         /** Compact "MARKDUP only in B (3 tasks)" text for the summary. */
         String summary(HtmlReportRenderer r) {
@@ -943,6 +949,7 @@ ${body}    </div>
             if( pd?.removed ) return "${name} runs only in ${r.tag('a')} (${pd.countA} task${pd.countA == 1 ? '' : 's'})".toString()
             if( pd?.renamed ) return "${name} was <span class=\"mono\">${esc(pd.renamedFrom)}</span>".toString()
             if( softwareChanged ) return "${name}: ${softwareChange(sw)}".toString()
+            if( versionsChanged ) return "${name}: reported tool versions changed".toString()
             return "${name} tasks ${pd.countA} &rarr; ${pd.countB}".toString()
         }
     }
@@ -954,6 +961,14 @@ ${body}    </div>
             final r = rows.get(sd.process)
             if( r != null ) r.sw = sd
             else rows.put(sd.process, new ProcRow(sw: sd))
+        }
+        diff.reportedVersions?.entries?.findAll { ReportedVersionComparison.Entry entry -> entry.status == 'changed' }?.each { ReportedVersionComparison.Entry entry ->
+            ProcRow row = rows.get(entry.process)
+            if( row == null ) {
+                row = new ProcRow(versionProcess: entry.process)
+                rows.put(entry.process, row)
+            }
+            row.versionsChanged = true
         }
         return new ArrayList<ProcRow>(rows.values())
     }
@@ -981,7 +996,30 @@ ${body}    </div>
             same.each { ProcRow r -> sb << procRow(r) }
             sb << '    </tbody>\n    </table>\n  </details>\n'
         }
+        if( diff.reportedVersions != null )
+            renderReportedVersions(sb, diff.reportedVersions)
         sb << '</section>\n'
+    }
+
+    private void renderReportedVersions(StringBuilder sb, ReportedVersionComparison comparison) {
+        sb << '<h3>Reported tool versions</h3>\n'
+        sb << '<p class="mode-note">Reported values are observations, not inferred container contents. Not reported does not mean a tool was added or removed.</p>\n'
+        if( !comparison.runA.complete || !comparison.runB.complete )
+            sb << '<p class="mode-note">Reported version comparison is incomplete; missing data is not evidence of no change.</p>\n'
+        comparison.runA.warnings.each { String warning -> sb << "<p class=\"mode-note\">Run A: ${esc(warning)}</p>\n" }
+        comparison.runB.warnings.each { String warning -> sb << "<p class=\"mode-note\">Run B: ${esc(warning)}</p>\n" }
+        final entries = comparison.entries.findAll { ReportedVersionComparison.Entry entry -> entry.status != 'unchanged' }
+        if( entries.isEmpty() ) {
+            sb << '<p class="mode-note">No differences among reported versions.</p>\n'
+            return
+        }
+        sb << '<table><thead><tr><th>Process</th><th>Tool</th><th>Run A</th><th>Run B</th><th>Assessment</th></tr></thead><tbody>\n'
+        entries.each { ReportedVersionComparison.Entry entry ->
+            final before = entry.versionsA.isEmpty() ? 'Not reported' : entry.versionsA.collect { String v -> esc(v) }.join(', ')
+            final after = entry.versionsB.isEmpty() ? 'Not reported' : entry.versionsB.collect { String v -> esc(v) }.join(', ')
+            sb << "<tr><td>${esc(entry.process)}</td><td>${esc(entry.tool)}</td><td>${before}</td><td>${after}</td><td>${esc(entry.status)}</td></tr>\n"
+        }
+        sb << '</tbody></table>\n'
     }
 
     private String procRow(ProcRow r) {
@@ -1000,6 +1038,8 @@ ${body}    </div>
             final what = softwareKind(r.sw)
             pill = pd?.changed ? "<span class=\"pill changed\">task count, ${what}</span>" : "<span class=\"pill changed\">${what}</span>"
         }
+        else if( r.versionsChanged && (pd == null || pd.unchanged) )
+            pill = '<span class="pill changed">reported version</span>'
         final was = pd?.renamed ? "<span class=\"rename-from\" title=\"${esc(pd.renameEvidence.join('; '))}\">was ${esc(pd.renamedFrom)}</span>" : ''
         return "    <tr id=\"${anchor('proc', r.process)}\"><th class=\"mono\">${esc(r.process)}${was}</th><td class=\"mono\">${tasks}</td><td class=\"mono small\">${softwareCell(r.sw)}</td><td>${pill}</td></tr>\n"
     }
