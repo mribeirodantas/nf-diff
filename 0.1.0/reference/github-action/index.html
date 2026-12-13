@@ -141,6 +141,16 @@
 <td>Turn on one work-directory layer. Needs the work directories.</td>
 </tr>
 <tr>
+<td><code dir="auto">diff-versions</code></td>
+<td><code dir="auto">false</code></td>
+<td>Compare reported tool versions. Confirmed differences count toward <code dir="auto">fail-on-change</code>.</td>
+</tr>
+<tr>
+<td><code dir="auto">versions-a</code>, <code dir="auto">versions-b</code></td>
+<td>—</td>
+<td>Merged reported versions YAML for either run. Supplying either enables version comparison and replaces discovery for that run.</td>
+</tr>
+<tr>
 <td><code dir="auto">published-a</code>, <code dir="auto">published-b</code></td>
 <td>—</td>
 <td>Published results folder (<code dir="auto">outdir</code> or <code dir="auto">publishDir</code>) of run A or run B.</td>
@@ -176,6 +186,11 @@
 <td><code dir="auto">format</code></td>
 <td><code dir="auto">md</code></td>
 <td>Report format: <code dir="auto">md</code>, <code dir="auto">html</code> or <code dir="auto">json</code>.</td>
+</tr>
+<tr>
+<td><code dir="auto">section</code></td>
+<td>—</td>
+<td>Set to <code dir="auto">software</code> for the focused software changelog; requires <code dir="auto">format: md</code>.</td>
 </tr>
 <tr>
 <td><code dir="auto">output</code></td>
